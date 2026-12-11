@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}{{ company.name }}{% endblock %}
+{% from "_logo.html" import logo %}
+{% from "_gaps.html" import plan with context %}
+{% block content %}
+<p class="mb-1"><a href="{{ url_for('companies') }}">&larr; All companies</a></p>
+<div class="d-flex gap-3 align-items-center mb-3">
+  {{ logo(company.name, true) }}
+  <div>
+    <h1 class="mb-1">{{ company.name }}</h1>
+    <p class="mb-0">{{ about.get(company.name, '') }}</p>
+    <p class="muted mb-0">{{ company.sector }} · {{ company.city }} · {{ jobs|length }} open {{ 'role' if jobs|length == 1 else 'roles' }}</p>
+  </div>
+</div>
+<form method="post" action="{{ url_for('interest', company_id=company.id) }}" class="mb-3">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button class="btn btn-sm {{ 'btn-accent' if interested else 'btn-line' }}" aria-pressed="{{ 'true' if interested else 'false' }}">{{ 'Interested ✓' if interested else "I'm interested" }}</button>
+  <span class="muted small ms-2">The company sees only the number, not your name.</span>
+</form>
+{% if not has_resume %}<div class="alert alert-warning">Add your resume on <a href="{{ url_for('me') }}">My profile</a> before applying.</div>{% endif %}
+<div class="panel mb-3">
+  {{ head('building', 'About ' ~ company.name, 'The company and what it is hiring for') }}
+  <dl class="company-facts">
+    <div><dt>Industry</dt><dd>{{ company.sector }}</dd></div>
+    <div><dt>Location</dt><dd>{{ company.city }}</dd></div>
+    <div><dt>Open roles</dt><dd>{{ jobs|length }}</dd></div>
+    <div><dt>Positions to fill</dt><dd>{{ positions }}</dd></div>
+  </dl>
+  {% if company.founded %}<p class="small mb-1">Founded in {{ company.founded }}</p>{% endif %}
+  {% if company.employees %}<p class="small mb-1">Employees: {{ company.employees }}</p>{% endif %}
+  {% if company.description %}<p class="mt-2">{{ company.description }}</p>{% endif %}
+  {% if company.growth %}
+  <h3 class="role-head">Company growth</h3>
+  <ul>{% for line in company.growth.splitlines() if line.strip() %}<li>{{ line }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if company.founded or company.employees or company.description or company.growth %}<p class="muted small">Shared by the company.</p>{% endif %}
+  {% if asked %}<p class="small muted mb-1">Skills this company is asking for</p>
+  <div>{% for s in asked %}<span class="chip">{{ s }}</span>{% endfor %}</div>{% endif %}
+</div>
+{% if jobs %}
+<div class="panel mb-3">
+  {{ head('briefcase', 'Roles open now', 'Choose a role to read it and apply') }}
+  {% for job, found, missing in jobs %}
+  <div class="activity"><a class="fw-bold" href="#role-{{ job.id }}">{{ job.title }}</a>
+    <span class="muted small">{{ job.positions }} {{ 'position' if job.positions == 1 else 'positions' }}{{ ' · Applied' if job.id in applied }}</span></div>
+  {% endfor %}
+</div>
+{% endif %}
+{% for job, found, missing in jobs %}
+<div class="panel mb-3" id="role-{{ job.id }}">
+  <h2>{{ job.title }}</h2>
+  <h3 class="role-head">What you will do</h3>
+  <p>{{ job.description }}</p>
+  <h3 class="role-head">What it needs</h3>
+  {% if job.preferred_skills %}<p class="small mb-1">Good to have: {{ job.preferred_skills }}</p>{% endif %}
+  <p class="muted">{{ job.positions }} {{ 'position' if job.positions == 1 else 'positions' }} · Experience: {{ '%g'|format(job.min_experience) }} years · {{ job.education or 'Any education' }}</p>
+  <div class="mb-2">
+    {% if has_resume %}
+      {% for s in found %}<span class="chip">{{ s }} in your resume</span>{% endfor %}
+      {% for s in missing %}<span class="chip chip-miss">{{ s }} not found</span>{% endfor %}
+    {% else %}
+      {% for s in job.required_skills|skills %}<span class="chip">{{ s }}</span>{% endfor %}
+    {% endif %}
+  </div>
+  {% if has_resume and missing %}
+  <div class="mb-3"><p class="small muted mb-1">How to build the missing skills</p>
+    {% for s in missing %}{{ plan(s) }}{% endfor %}</div>
+  {% endif %}
+  {% if job.id in applied %}<span class="state-ok">Applied</span>
+  {% else %}
+  <form method="post" action="{{ url_for('apply', job_id=job.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-accent" {{ 'disabled' if not has_resume }}>Apply with my resume</button>
+  </form>
+  {% endif %}
+</div>
+{% else %}<div class="panel">No open roles right now.</div>{% endfor %}
+{% endblock %}

@@ -1,0 +1,5 @@
+<ul class="nav nav-pills job-tabs mb-3">
+  {% for endpoint, label, symbol in [('job_detail','Profile','briefcase'), ('upload','Upload resumes','upload'), ('results','Results','chart'), ('fairness','Fairness review','shield'), ('accuracy','Accuracy check','check')] %}
+  <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint == endpoint }}" href="{{ url_for(endpoint, job_id=job.id) }}">{{ icon(symbol) }} {{ label }}</a></li>
+  {% endfor %}
+</ul>

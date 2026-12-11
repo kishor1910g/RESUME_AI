@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}{{ c.name }}{% endblock %}
+{% from "_gaps.html" import plan with context %}
+{% block content %}
+{% set company_view = g.user.role == 'company' %}
+<p class="mb-1"><a href="{{ url_for('company_applicants' if company_view else 'results', job_id=job.id) }}">&larr; {{ 'Applicants' if company_view else 'Results' }} for {{ job.title }}</a></p>
+<div class="panel mb-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div>
+      <h1 class="mb-1">{{ c.name }}</h1>
+      {% if not session.blind %}
+      <p class="muted mb-2">{{ c.email or 'Email not found' }} · {{ c.phone or 'Phone not found' }} · {{ c.original_name }}</p>
+      {% endif %}
+      <p class="mb-0"><span class="dot bg-{{ c.group }}"></span><strong>{{ GROUPS[c.group] }}</strong> · rank {{ c.rank }} · {{ 'Applied for this job' if c.applied else 'From the common resume pool' if c.source == 'pool' else 'Sent to your company' }}</p>
+    </div>
+    <div class="d-flex flex-wrap gap-3 text-center">
+      {% set rings = [('Overall', c.overall_score), ('Skills', c.skill_score), ('Meaning', c.semantic_score)] %}
+      {% if d.achievement_score is not none %}{% set rings = rings + [('Achievements', d.achievement_score)] %}{% endif %}
+      {% for label, value in rings %}
+      <div><div class="donut" style="--size: 92px; background: conic-gradient(var(--green) 0 {{ value }}%, var(--track) {{ value }}% 100%)"><div><strong>{{ value|round|int }}</strong></div></div><div class="muted small mt-1">{{ label }}</div></div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="panel mb-3">
+  {{ head('chart', 'Why this score', 'Points earned out of the points on offer') }}
+  {% for p in why %}
+  <div class="why-row">
+    <div>{{ p.label|achievement if p.group == 'Achievement' else p.label }}<small class="muted d-block">{{ p.group }}</small></div>
+    <div class="why-track" style="width: {{ [p.possible * 100 / (why|map(attribute='possible')|max), 4]|max }}%"><span style="width: {{ 100 * p.earned / p.possible if p.possible else 0 }}%"></span></div>
+    <strong>{{ p.earned }} <small class="muted">/ {{ p.possible }}</small></strong>
+  </div>
+  {% endfor %}
+  <p class="muted small mt-2 mb-0">Total: {{ c.overall_score }} out of 100. The longer the bar, the more that item can add. Rounding can differ by 0.1.</p>
+</div>
+
+{% set required_total = d.required_found|length + d.required_missing|length %}
+<div class="facts mb-3">
+  <div class="panel">{{ icon('check') }}<strong>{{ d.required_found|length }} of {{ required_total }}</strong><span>required skills</span></div>
+  <div class="panel">{{ icon('clock') }}<strong>{{ d.years if d.years is not none else '–' }}</strong><span>years of experience</span></div>
+  <div class="panel">{{ icon('folder') }}<strong>{{ d.projects|length }}</strong><span>project lines</span></div>
+  <div class="panel">{{ icon('trophy') }}<strong>{{ d.achievements|length }}</strong><span>kinds of achievement</span></div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-12"><section class="panel block">
+    {{ head('code', 'Skills', 'What the job asks for, and what the resume shows') }}
+    <div class="row g-3">
+      <div class="col-md-4"><h3>Matches the job</h3>
+        {% for item in d.required_found + d.preferred_found %}<span class="chip" title="{{ item.evidence }}">&#10003; {{ item.skill }}</span>{% else %}<span class="muted">None</span>{% endfor %}</div>
+      <div class="col-md-4"><h3>Not found in the resume</h3>
+        {% for skill in d.required_missing %}<span class="chip chip-miss">{{ skill }} (required)</span>{% endfor %}
+        {% for skill in d.preferred_missing %}<span class="chip chip-miss">{{ skill }} (preferred)</span>{% endfor %}
+        {% if not d.required_missing and not d.preferred_missing %}<span class="muted">Nothing missing</span>{% endif %}</div>
+      <div class="col-md-4"><h3>All skills seen</h3>
+        {% for skill in d.all_skills %}<span class="chip chip-alt">{{ skill }}</span>{% else %}<span class="muted">None</span>{% endfor %}</div>
+    </div>
+  </section></div>
+
+  {% for title, lines, symbol, note in [('Experience', d.experience, 'briefcase', 'Jobs and internships'), ('Projects', d.projects, 'folder', 'Things they have built'), ('Education', d.education, 'cap', 'Degrees and courses studied'), ('Certifications', d.certifications, 'ribbon', 'Certificates completed')] %}
+  <div class="col-md-6"><section class="panel block h-100">
+    {{ head(symbol, title, note) }}
+    {% for line in lines %}
+      {% set parts = line.split(':', 1) %}
+      <div class="entry">{% if parts|length == 2 and parts[0]|length < 40 %}<strong>{{ parts[0] }}</strong><br>{{ parts[1] }}{% else %}{{ line }}{% endif %}</div>
+    {% else %}<span class="muted">Not found in the resume</span>{% endfor %}
+  </section></div>
+  {% endfor %}
+
+  <div class="col-12"><section class="panel block">
+    {{ head('trophy', 'Achievements', 'Wins, awards and other results') }}
+    <div class="row g-2">
+      {% for key, line in d.achievements.items() %}
+      <div class="col-sm-6 col-lg-4"><div class="entry h-100"><span class="chip chip-award">{{ key|achievement }}</span><div>{{ line }}</div></div></div>
+      {% else %}<p class="muted mb-0">None found.</p>{% endfor %}
+    </div>
+    {% for key in d.wanted_achievements if key not in d.achievements %}<span class="chip chip-miss mt-2">{{ key|achievement }}: not found</span>{% endfor %}
+  </section></div>
+</div>
+
+<section class="panel block mb-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    {{ head('file', 'Resume', 'The file this person sent') }}
+    {% if not session.blind %}<a class="btn btn-sm btn-line" href="{{ url_for('resume_file', evaluation_id=c.id) }}" {{ 'target=_blank' if is_pdf }}>{{ 'Open full resume' if is_pdf else 'Download resume' }}</a>{% endif %}
+  </div>
+  {% if pages and not session.blind %}
+  <div class="resume-view">
+    {% for number in range(1, pages + 1) %}<img src="{{ url_for('resume_page', evaluation_id=c.id, number=number) }}" alt="Resume of {{ c.name }}, page {{ number }}" loading="lazy">{% endfor %}
+  </div>
+  {% else %}
+  <div class="resume-page">{{ resume_text }}</div>
+  {% if session.blind %}<p class="muted small mt-2 mb-0">Names are hidden, so only the resume text without contact details is shown.</p>{% endif %}
+  {% endif %}
+</section>
+
+<details class="panel mb-3">
+  <summary>{{ icon('info') }} Why this score</summary>
+  <ul class="mt-3 mb-0">{% for line in reasons %}<li>{{ line }}</li>{% endfor %}</ul>
+</details>
+<details class="panel mb-3">
+  <summary>{{ icon('check') }} Where each skill was found</summary>
+  <div class="mt-3">
+  {% for item in d.required_found + d.preferred_found %}
+  <div class="evidence"><span class="chip">{{ item.skill }}</span><span class="muted">{{ item.evidence }}</span></div>
+  {% else %}<p class="muted">No listed skill was found.</p>{% endfor %}
+  {% if d.passage %}<h2 class="mt-3">Resume passage closest to the job</h2><p class="muted mb-0">{{ d.passage }}</p>{% endif %}
+  </div>
+</details>
+<details class="panel mb-3">
+  <summary>{{ icon('chat') }} Suggested interview questions</summary>
+  <ol class="mt-3 mb-0">{% for group, text in questions %}<li class="mb-2"><span class="muted">{{ group }}:</span> {{ text }}</li>{% endfor %}</ol>
+</details>
+{% if d.required_missing or d.preferred_missing %}
+<div class="panel mb-3">
+  {{ head('folder', 'Skill gap', 'What the resume does not show, and a way to learn it') }}
+  {% for s in d.required_missing %}{{ plan(s, 'required') }}{% endfor %}
+  {% for s in d.preferred_missing %}{{ plan(s, 'preferred') }}{% endfor %}
+</div>
+{% endif %}
+{% if not company_view %}
+<form method="post" class="panel mb-3">
+  <h2>Your review</h2>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label class="form-label" for="review_status">Status</label>
+  <select class="form-select mb-3" id="review_status" name="review_status">
+    {% for s in statuses %}<option {{ 'selected' if s == c.review_status }}>{{ s }}</option>{% endfor %}
+  </select>
+  <label class="form-label" for="notes">Notes</label>
+  <textarea class="form-control mb-3" id="notes" name="notes" rows="3" maxlength="2000">{{ c.notes }}</textarea>
+  <button class="btn btn-accent">Save review</button>
+</form>
+{% if not c.registered %}
+<form method="post" action="{{ url_for('delete_candidate', evaluation_id=c.id) }}" data-confirm="Remove this candidate from the job?">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button class="btn btn-outline-danger">Remove candidate</button>
+</form>
+{% endif %}
+{% else %}
+<p class="muted">Recruiter status: <strong>{{ c.review_status }}</strong></p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,15 @@
+# Never upload these: secrets, data, big or machine-specific files
+venv/
+__pycache__/
+*.pyc
+secret.key
+*.db
+*.db-journal
+.env
+uploads/*
+!uploads/.keep
+generated_reports/*
+!generated_reports/.keep
+.idea/
+.vscode/
+*.zip

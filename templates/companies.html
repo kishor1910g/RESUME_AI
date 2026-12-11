@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Companies{% endblock %}
+{% from "_logo.html" import logo %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
+  <div><h1 class="mb-1">Companies hiring</h1><p class="muted mb-0">{{ companies|length }} companies with open roles. Your interests are listed first.</p></div>
+  <input class="form-control search" id="company-search" type="search" placeholder="Name, city or skill" aria-label="Search companies">
+</div>
+<div class="panel mb-3">
+  {{ head('trophy', 'Top hiring companies', 'Most positions open on this site') }}
+  <div class="row g-2">
+    {% for c in top %}
+    <div class="col-6 col-md-4 col-lg-2"><a class="top-company" href="{{ url_for('company', company_id=c.id) }}">
+      {{ logo(c.name) }}<strong>{{ c.name }}</strong><small class="muted">{{ c.positions }} {{ 'position' if c.positions == 1 else 'positions' }}</small></a></div>
+    {% endfor %}
+  </div>
+</div>
+<div class="mb-3" role="group" aria-label="Industry">
+  <button type="button" class="btn btn-sm btn-line active" data-industry="">All industries</button>
+  {% for i in industries %}<button type="button" class="btn btn-sm btn-line" data-industry="{{ i }}">{{ i }}</button>
+  {% endfor %}
+</div>
+<div class="row g-3">
+  {% for c in companies %}
+  <div class="col-sm-6 col-lg-4 company-card" data-industry-name="{{ c.sector }}" data-search="{{ (c.name ~ ' ' ~ c.city ~ ' ' ~ c.sector ~ ' ' ~ (c.words or ''))|lower }}">
+    <a class="panel job-card h-100" href="{{ url_for('company', company_id=c.id) }}">
+      <div class="d-flex gap-3 align-items-center mb-2">
+        {{ logo(c.name) }}
+        <div><h2 class="mb-0">{{ c.name }}</h2><p class="muted mb-0 small">{{ c.sector }} · {{ c.city }}</p></div>
+      </div>
+      <p class="small mb-2">{{ about.get(c.name, '') }}</p>
+      <p class="small muted mb-2"><strong>Roles:</strong> {{ c.roles or 'None' }}</p>
+      <span class="chip">{{ c.openings }} open {{ 'role' if c.openings == 1 else 'roles' }}</span>
+      {% if c.interested %}<span class="chip chip-alt">{{ c.interested }} interested</span>{% endif %}
+      {% if c.growth %}<span class="chip chip-award">Growth shared</span>{% endif %}
+      {% if c.mine %}<span class="chip chip-award">Your interest</span>{% endif %}
+    </a>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}How it works{% endblock %}
+{% block content %}
+<h1>How it works</h1>
+<p class="muted">From a resume file to a ranked list. Everything runs on this computer.</p>
+<div class="flow mb-4">
+  {% for title, text, ai in [
+     ('1. Job', 'Skills, experience, education and achievements you want.', ''),
+     ('2. Upload', 'PDF or Word files are checked. The same file is not counted twice.', ''),
+     ('3. Read', 'Text is read and contact and personal details are set aside.', ''),
+     ('4. Match', 'Skills are found, and an AI model compares meaning.', 'ai'),
+     ('5. Rank', 'Scores sort candidates into three groups.', ''),
+     ('6. Decide', 'You read the reasons, compare and shortlist.', '')] %}
+  <div class="flow-box {{ ai }}"><h2>{{ title }}</h2><div class="small">{{ text }}</div></div>
+  {% if not loop.last %}<div class="flow-arrow" aria-hidden="true">&rarr;</div>{% endif %}
+  {% endfor %}
+</div>
+<div class="panel mb-3">
+  <h2>Who is listed, and in what order</h2>
+  <ol class="mb-0">
+    <li><strong>Sent to your company:</strong> people who applied to any of your roles, and resumes you uploaded.</li>
+    <li><strong>From the common resume pool:</strong> other applicants, only if they agreed to be found.</li>
+  </ol>
+  <p class="mb-0 mt-2">Inside each list: groups first, then score. Sort by skill, experience or achievements when you need to.</p>
+</div>
+<div class="row g-3">
+  <div class="col-md-6"><div class="panel h-100">
+    <h2>The score</h2>
+    <p class="mb-1">No achievements asked</p>
+    <div class="meter mb-1"><span style="width: 60%"></span><span style="width: 40%; background: var(--possible)"></span></div>
+    <p class="small">60% skills, 40% meaning</p>
+    <p class="mb-1">Achievements asked</p>
+    <div class="meter mb-1"><span style="width: 51%"></span><span style="width: 34%; background: var(--possible)"></span><span style="width: 15%; background: var(--low)"></span></div>
+    <p class="small mb-0">51% skills, 34% meaning, 15% achievements</p>
+  </div></div>
+  <div class="col-md-6"><div class="panel h-100">
+    <h2>The groups</h2>
+    <ul class="legend">
+      <li><span class="dot bg-strong"></span><strong>Strong match:</strong> skill score 75 or more and overall 60 or more</li>
+      <li><span class="dot bg-possible"></span><strong>Possible match:</strong> skill score 50 or more</li>
+      <li><span class="dot bg-low"></span><strong>Low match:</strong> everyone else. Still worth a look.</li>
+    </ul>
+  </div></div>
+</div>
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<section class="cover">
+  <div class="cover-text">
+    <div class="site-logo" role="img" aria-label="RESUME_AI: resume screening and ranking">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <path class="page" d="M10 4h26l12 12v44H10z"/>
+        <path class="fold" d="M36 4v12h12"/>
+        <path class="tick" d="M17 22l5 5 9-10"/>
+        <rect class="bar" x="17" y="46" width="6" height="8"/>
+        <rect class="bar" x="26" y="40" width="6" height="14"/>
+        <rect class="bar" x="35" y="33" width="6" height="21"/>
+      </svg>
+      <span>RESUME<b>_AI</b></span>
+    </div>
+    <figure class="scene">
+      <canvas id="scene3d" role="img" aria-label="A 3D model of one resume connected to the skills a job may ask for"></canvas>
+    </figure>
+  </div>
+  <div class="sign-card">
+    <h1>Sign in</h1>
+    <nav class="account-types mb-3" aria-label="Account type">
+      {% for kind in ['applicant', 'recruiter', 'company'] %}<a href="{{ url_for('login', role=kind) }}" {{ 'aria-current=page' if role == kind }}>{{ kind|capitalize }}</a>{% endfor %}
+    </nav>
+    <p class="muted small">{{ {'applicant': 'For anyone looking for a job.', 'recruiter': 'For hiring staff of a company. A company code is needed to join.', 'company': 'For company officials only.'}[role] }}</p>
+    <form method="post" action="{{ url_for('login') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="role" value="{{ role }}">
+      <label class="form-label" for="email">Email</label>
+      <input class="form-control mb-3" type="email" id="email" name="email" autocomplete="username" required>
+      <label class="form-label" for="password">Password</label>
+      <input class="form-control mb-3" type="password" id="password" name="password" autocomplete="current-password" required>
+      <button class="btn btn-accent w-100 mb-2">Sign in</button>
+    </form>
+    <a class="btn btn-line w-100" href="{{ url_for('register', role=role) }}">Create an account</a>
+    {% if demo %}
+    <div class="demo-box mt-3">
+      <form method="post" action="{{ url_for('demo_login', role=role) }}" class="mb-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-cover w-100">Demo {{ role }}</button>
+      </form>
+      <p class="small muted mb-0"><code>{{ demo.email }}</code> · <code>{{ demo.password }}</code>
+        {% if demo.code %}<br>Company code for a new recruiter: <code>{{ demo.code|code }}</code>{% endif %}
+        {% if demo.official %}<br>Official code to register a company: <code>{{ demo.official }}</code>{% endif %}</p>
+    </div>
+    {% endif %}
+  </div>
+</section>
+<script defer src="{{ url_for('static', filename='js/scene3d.js') }}"></script>
+{% endblock %}

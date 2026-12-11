@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Fairness review{% endblock %}
+{% block content %}
+<h1 class="mb-3">{{ job.title }}</h1>
+{% include "_jobnav.html" %}
+<div class="row g-3">
+  <div class="col-md-6"><div class="panel h-100">
+    {{ head('shield', 'Removed before scoring', 'Details that never affect a score') }}
+    <ul class="mb-0">{% for x in report.excluded %}<li>{{ x }}</li>{% endfor %}</ul>
+    <p class="muted small mt-2 mb-0">Removal works on labelled lines and common patterns, so it can miss unusual layouts.</p>
+  </div></div>
+  <div class="col-md-6"><div class="panel h-100">
+    {{ head('file', 'Job wording check', 'Words that could put people off') }}
+    {% for w in report.warnings %}<p class="state-skipped">{{ w }}</p>{% else %}<p class="muted">No listed risky wording found.</p>{% endfor %}
+    <h2 class="mt-3">Data quality ({{ total }} resumes)</h2>
+    {% for n in report.notes %}<p>{{ n }}</p>{% else %}<p class="muted mb-0">No issues noted.</p>{% endfor %}
+  </div></div>
+</div>
+<div class="panel mt-3">
+  <h2>Demographic fairness: not evaluable</h2>
+  <p>Checking outcomes across groups needs lawfully collected audit data, kept apart from scoring. This system has none, and it does not guess anyone's group.</p>
+  {{ head('alert', 'Limitations', 'What this check cannot do') }}
+  <ul class="mb-0">
+    <li>Education, college and career history can still reflect social inequality.</li>
+    <li>Keyword stuffing can raise a skill score.</li>
+    <li>The language model may carry bias from its training data.</li>
+    <li>Scores support human review and must not be used to reject anyone automatically.</li>
+  </ul>
+</div>
+{% endblock %}

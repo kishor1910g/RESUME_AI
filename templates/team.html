@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "_logo.html" import logo %}
+{% block title %}{{ company.name }}{% endblock %}
+{% block content %}
+<div class="d-flex gap-3 align-items-center mb-3">
+  {{ logo(company.name, true) }}
+  <div>
+    <h1 class="mb-1">{{ company.name }}</h1>
+    <p class="muted mb-0">Company account · {{ company.sector }} · {{ company.city }}</p>
+    {% if about.get(company.name) %}<p class="mb-0 mt-1">{{ about.get(company.name) }}</p>{% endif %}
+  </div>
+</div>
+<div class="row g-3 mb-3">
+  {% for symbol, value, label in [('briefcase', jobs|length, 'Open vacancies'), ('users', positions, 'Positions to fill'), ('send', applications, 'Applications received')] %}
+  <div class="col-sm-4"><div class="panel">{{ icon(symbol) }}<div class="stat-value">{{ value }}</div><div class="muted">{{ label }}</div></div></div>
+  {% endfor %}
+</div>
+<div class="panel mb-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+    {{ head('chart', 'Applicants for each vacancy', 'Open a job to see who applied') }}
+    <a class="btn btn-sm btn-accent" href="{{ url_for('vacancies') }}">{{ icon('plus') }} Manage vacancies</a>
+  </div>
+  {% for j in jobs %}
+  <div class="bar-row">
+    <a href="{{ url_for('company_applicants', job_id=j.id) }}">{{ j.title }}<small class="d-block muted">{{ j.positions }} {{ 'position' if j.positions == 1 else 'positions' }}</small></a>
+    <div class="meter"><span style="width: {{ 100 * j.applicants / most }}%"></span></div>
+    <small>{{ j.applicants }}</small>
+  </div>
+  {% else %}<p class="muted mb-0">No open vacancies. Post one to receive applications.</p>{% endfor %}
+</div>
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="panel h-100">
+      {{ head('key', 'Company code', 'Lets a recruiter join') }}
+      <p class="join-code">{{ company.join_code|code }}</p>
+      <p class="muted">Give this only to people who recruit for you. They need it to create a recruiter account.</p>
+      <form method="post" action="{{ url_for('change_code') }}" data-confirm="Make a new code? The old one will stop working.">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-line">Make a new code</button>
+      </form>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="panel h-100">
+      {{ head('users', 'Your recruiters (' ~ people|length ~ ')', 'People who can see your applicants') }}
+      {% for p in people %}
+      <div class="activity align-items-center">
+        <div><strong>{{ p.name }}</strong><br><small class="muted">{{ p.email }}</small></div>
+        <form method="post" action="{{ url_for('remove_recruiter', user_id=p.id) }}" data-confirm="Remove {{ p.name }}?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-sm btn-outline-danger">Remove</button>
+        </form>
+      </div>
+      {% else %}
+      <p class="muted">No recruiters yet. Share the code with them.</p>
+      {% endfor %}
+      <p class="muted small mt-3 mb-0">Recruiters can open the ranking tools for your vacancies.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

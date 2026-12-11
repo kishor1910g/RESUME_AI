@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Build your resume{% endblock %}
+{% block content %}
+<p class="mb-1"><a href="{{ url_for('me') }}">&larr; My profile</a></p>
+<h1 class="mb-1">Build your resume</h1>
+<p class="muted">Fill in your details. You get a neat one-page style resume to download as PDF or Word, or save it straight to your profile. There is no photo, age or gender box, because the ranking never uses them.</p>
+<p class="mb-3"><a class="btn btn-line" href="{{ url_for('build_resume', demo=1) }}">Fill demo details</a>
+  <a class="btn btn-line" href="{{ url_for('build_resume') }}">My saved draft</a></p>
+{% if errors %}<div class="alert alert-danger" role="alert">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+<form method="post" class="panel" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h2>About you</h2>
+  <div class="row g-3 mb-3">
+    <div class="col-md-6"><label class="form-label" for="name">Full name *</label><input class="form-control" id="name" name="name" maxlength="80" value="{{ d.name or '' }}"></div>
+    <div class="col-md-6"><label class="form-label" for="email">Email *</label><input class="form-control" id="email" name="email" type="email" maxlength="120" value="{{ d.email or '' }}"></div>
+    <div class="col-md-6"><label class="form-label" for="phone">Phone</label><input class="form-control" id="phone" name="phone" maxlength="30" value="{{ d.phone or '' }}"></div>
+    <div class="col-md-6"><label class="form-label" for="city">City</label><input class="form-control" id="city" name="city" maxlength="60" value="{{ d.city or '' }}"></div>
+  </div>
+  <label class="form-label" for="summary">Short summary</label>
+  <textarea class="form-control mb-3" id="summary" name="summary" rows="2" maxlength="500" placeholder="Two lines about your goal and strengths">{{ d.summary or '' }}</textarea>
+  <label class="form-label" for="skills">Skills * <span class="muted small">separate with commas</span></label>
+  <textarea class="form-control mb-3" id="skills" name="skills" rows="2" maxlength="400" placeholder="Python, SQL, Git, Communication">{{ d.skills or '' }}</textarea>
+
+  <h2>Education *</h2>
+  {% for n in rows %}{% set e = (d.education or [])[n] if (d.education or [])|length > n else {} %}
+  <div class="row g-2 mb-2">
+    <div class="col-md-5"><input class="form-control" name="education_degree_{{ n }}" maxlength="150" placeholder="Degree, e.g. B.Tech Robotics and AI" value="{{ e.degree or '' }}" aria-label="Degree {{ n + 1 }}"></div>
+    <div class="col-md-5"><input class="form-control" name="education_school_{{ n }}" maxlength="150" placeholder="College or school" value="{{ e.school or '' }}" aria-label="College {{ n + 1 }}"></div>
+    <div class="col-md-2"><input class="form-control" name="education_year_{{ n }}" maxlength="150" placeholder="Years" value="{{ e.year or '' }}" aria-label="Years {{ n + 1 }}"></div>
+  </div>{% endfor %}
+
+  <h2 class="mt-3">Experience and internships</h2>
+  {% for n in rows %}{% set e = (d.experience or [])[n] if (d.experience or [])|length > n else {} %}
+  <div class="row g-2 mb-1">
+    <div class="col-md-4"><input class="form-control" name="experience_role_{{ n }}" maxlength="150" placeholder="Role" value="{{ e.role or '' }}" aria-label="Role {{ n + 1 }}"></div>
+    <div class="col-md-5"><input class="form-control" name="experience_org_{{ n }}" maxlength="150" placeholder="Organisation" value="{{ e.org or '' }}" aria-label="Organisation {{ n + 1 }}"></div>
+    <div class="col-md-3"><input class="form-control" name="experience_period_{{ n }}" maxlength="150" placeholder="Jan 2025 - Jun 2025" value="{{ e.period or '' }}" aria-label="Period {{ n + 1 }}"></div>
+  </div>
+  <textarea class="form-control mb-2" name="experience_details_{{ n }}" rows="2" maxlength="500" placeholder="What you did, one point per line" aria-label="Details {{ n + 1 }}">{{ e.details or '' }}</textarea>{% endfor %}
+
+  <h2 class="mt-3">Projects</h2>
+  {% for n in rows %}{% set e = (d.projects or [])[n] if (d.projects or [])|length > n else {} %}
+  <input class="form-control mb-1" name="projects_title_{{ n }}" maxlength="150" placeholder="Project name" value="{{ e.title or '' }}" aria-label="Project {{ n + 1 }}">
+  <textarea class="form-control mb-2" name="projects_details_{{ n }}" rows="2" maxlength="500" placeholder="What it does and what you used" aria-label="Project details {{ n + 1 }}">{{ e.details or '' }}</textarea>{% endfor %}
+
+  <div class="row g-3 mt-1 mb-3">
+    <div class="col-md-6"><label class="form-label" for="achievements">Achievements <span class="muted small">one per line</span></label>
+      <textarea class="form-control" id="achievements" name="achievements" rows="4" maxlength="800" placeholder="Won first place in a college hackathon">{{ d.achievements or '' }}</textarea></div>
+    <div class="col-md-6"><label class="form-label" for="certifications">Certifications <span class="muted small">one per line</span></label>
+      <textarea class="form-control" id="certifications" name="certifications" rows="4" maxlength="800" placeholder="Python for Everybody, Coursera">{{ d.certifications or '' }}</textarea></div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <button class="btn btn-accent" name="action" value="pdf">{{ icon('file') }} Download PDF</button>
+    <button class="btn btn-line" name="action" value="docx">{{ icon('file') }} Download Word</button>
+    <button class="btn btn-line" name="action" value="portal">{{ icon('upload') }} Save to my profile</button>
+    <button class="btn btn-line" name="action" value="draft">Save draft</button>
+  </div>
+  <p class="muted small mt-2 mb-0">Your details are kept as a draft so you can come back. Write only true facts.</p>
+</form>
+{% endblock %}

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}My profile{% endblock %}
+{% from "_gaps.html" import plan with context %}
+{% block content %}
+<h1>Hello, {{ g.user.name }}</h1>
+<p class="muted">One resume works for every company.</p>
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="panel h-100">
+    {{ head('file', 'Your resume', 'Step 1: add it once') }}
+    {% if resume %}<p>Saved: <strong>{{ resume.original_name }}</strong></p>{% else %}<p class="muted">PDF or DOCX, up to 10 MB.</p>{% endif %}
+    <form method="post" action="{{ url_for('my_resume') }}" enctype="multipart/form-data" class="d-flex flex-wrap gap-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input class="form-control" type="file" name="resume" accept=".pdf,.docx" aria-label="Resume file" required>
+      <button class="btn btn-accent">{{ 'Replace' if resume else 'Upload' }}</button>
+    </form>
+    {% if resume %}
+    <form method="post" action="{{ url_for('remove_resume') }}" class="mt-2" data-confirm="Remove your resume and withdraw all applications?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-sm btn-outline-danger">Remove my resume</button>
+    </form>
+    {% endif %}
+  </div></div>
+  <div class="col-lg-6"><div class="panel h-100">
+    {{ head('building', 'Choose companies', 'Step 2: apply where you like') }}
+    <p class="muted">Companies you apply to see you first.</p>
+    <a class="btn btn-accent" href="{{ url_for('companies') }}">Browse companies</a>
+    <form method="post" action="{{ url_for('consent') }}" class="mt-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" id="consent" name="consent" value="1" {{ 'checked' if g.user.consent }}>
+        <label class="form-check-label" for="consent">Let every company find my resume, name and contact details</label>
+      </div>
+      <button class="btn btn-sm btn-line mt-2">Save choice</button>
+    </form>
+  </div></div>
+</div>
+<div class="panel mb-3">
+  {{ head('heart', "Companies I'm interested in", 'Your saved list') }}
+  {% for c in interests %}<a class="chip" href="{{ url_for('company', company_id=c.id) }}">{{ c.name }} · {{ c.sector }}</a>
+  {% else %}<p class="muted mb-0">Open a company and press "I'm interested".</p>{% endfor %}
+</div>
+{% if gaps %}
+<div class="panel mb-3">
+  {{ head('chart', 'Skills to build', 'Asked by jobs you applied to, not found in your resume') }}
+  {% for skill, titles in gaps %}{{ plan(skill, 'for ' ~ titles|sort|join(', ')) }}{% endfor %}
+  <p class="muted small mt-2 mb-0">If you already have a skill, name it clearly in your resume.</p>
+</div>
+{% endif %}
+<div class="panel">
+  {{ head('send', 'My applications (' ~ applications|length ~ ')', 'Where you applied, and the status') }}
+  {% for a in applications %}
+  <div class="activity align-items-center">
+    <span><a href="{{ url_for('company', company_id=a.company_id) }}">{{ a.company }}</a> · {{ a.title }} <small class="muted">{{ a.created_at[:10] }}</small></span>
+    <span class="d-flex gap-2 align-items-center">
+      <span class="chip chip-alt mb-0">{{ 'Sent' if a.review_status in [none, 'New'] else a.review_status }}</span>
+      <form method="post" action="{{ url_for('withdraw', application_id=a.id) }}" data-confirm="Withdraw this application?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sm btn-outline-danger">Withdraw</button>
+      </form>
+    </span>
+  </div>
+  {% else %}<p class="muted mb-0">No applications yet.</p>{% endfor %}
+</div>
+<div class="panel mt-3">
+  {{ head('file', 'Build your resume', 'No resume yet? Make one here') }}
+  <p class="muted">Enter your details, degree, achievements and certifications. Get a neat resume to download as PDF or Word, or save it to your profile.</p>
+  <a class="btn btn-line" href="{{ url_for('build_resume') }}">Build your resume</a>
+</div>
+{% endblock %}

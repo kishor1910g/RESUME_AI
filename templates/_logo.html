@@ -1,0 +1,5 @@
+{% macro logo(name, big=false) -%}
+{% set file = logo_file(name) %}
+{% if file %}<img class="logo {{ 'logo-big' if big }}" src="{{ url_for('static', filename=file) }}" alt="{{ name }} logo">
+{% else %}<span class="logo logo-initials {{ 'logo-big' if big }}" style="background: {{ badge_colour(name) }}" aria-hidden="true">{{ initials(name) }}</span>{% endif %}
+{%- endmacro %}

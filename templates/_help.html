@@ -1,0 +1,19 @@
+{% set role = g.user.role if g.user else 'guest' %}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="help" aria-labelledby="help-title">
+  <div class="offcanvas-header border-bottom">
+    <div>{{ head('chat', 'Help assistant', 'Answers questions about this site') }}</div>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+  </div>
+  <div class="offcanvas-body d-flex flex-column">
+    <div id="chat-log" class="chat-log" aria-live="polite">
+      <div class="bubble bot">Hello. Pick a question or type your own.</div>
+    </div>
+    <div id="chat-ideas" class="chat-ideas"></div>
+    <form id="chat-form" class="d-flex gap-2">
+      <input class="form-control" id="chat-input" maxlength="200" autocomplete="off" placeholder="Type your question" aria-label="Your question">
+      <button class="btn btn-accent" aria-label="Send">{{ icon('send') }}</button>
+    </form>
+    <small class="muted mt-2">Works offline. Nothing you type is saved.</small>
+    <script type="application/json" id="chat-data">{{ help_answers(role)|tojson }}</script>
+  </div>
+</div>

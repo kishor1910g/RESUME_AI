@@ -1,0 +1,5 @@
+{% macro plan(skill, note='') -%}
+<details class="gap"><summary><span class="chip chip-miss">{{ skill }}</span> {{ note }}</summary>
+  <ol class="small mb-2">{% for step in study_plan(skill) %}<li>{{ step }}</li>{% endfor %}</ol>
+</details>
+{%- endmacro %}

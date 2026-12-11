@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ job.title }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <h1 class="mb-0">{{ job.title }}</h1>
+  <div class="d-flex gap-2">
+    <a class="btn btn-accent" href="{{ url_for('edit_job', job_id=job.id) }}">Edit</a>
+    <form method="post" action="{{ url_for('delete_job', job_id=job.id) }}"
+          data-confirm="Delete this job profile and its evaluations?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-outline-danger" type="submit">Delete</button>
+    </form>
+  </div>
+</div>
+{% include "_jobnav.html" %}
+<div class="panel mb-3">
+  <h2>Description</h2>
+  <p class="preserve mb-0">{{ job.description }}</p>
+</div>
+<div class="row g-3">
+  <div class="col-md-6">
+    <div class="panel h-100">
+      <h2>Required skills</h2>
+      {% for skill in job.required_skills|skills %}<span class="chip">{{ skill }}</span>{% endfor %}
+      <h2 class="mt-4">Preferred skills</h2>
+      {% for skill in job.preferred_skills|skills %}<span class="chip chip-alt">{{ skill }}</span>{% else %}<span class="muted">None</span>{% endfor %}
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="panel h-100">
+      <h2>Minimum experience</h2>
+      <p>{{ '%g'|format(job.min_experience) }} years</p>
+      <h2>Achievements wanted</h2>
+      <p>{% for key in job.wanted_achievements.split(',') if key %}<span class="chip chip-award">{{ key|achievement }}</span>{% else %}<span class="muted">None</span>{% endfor %}</p>
+      <h2>Education</h2>
+      <p>{{ job.education or 'Not specified' }}</p>
+      <small class="muted">Created {{ job.created_at }} · Updated {{ job.updated_at }}</small>
+    </div>
+  </div>
+</div>
+{% endblock %}

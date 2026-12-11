@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Vacancies{% endblock %}
+{% block content %}
+<h1>{{ 'Edit vacancy' if editing else 'Vacancies' }}</h1>
+{% if not editing %}
+<div class="panel mb-3">
+  {{ head('briefcase', 'Your vacancies', 'Edit, close or open again') }}
+  {% for j in jobs %}
+  <div class="activity align-items-center">
+    <div><a class="fw-bold" href="{{ url_for('company_applicants', job_id=j.id) }}">{{ j.title }}</a><br>
+      <small class="muted">{{ j.positions }} {{ 'position' if j.positions == 1 else 'positions' }} · {{ j.applicants }} applied · {{ 'Closed' if j.closed else 'Open' }}</small></div>
+    <div class="d-flex gap-2">
+      <a class="btn btn-sm btn-line" href="{{ url_for('edit_vacancy', job_id=j.id) }}">Edit</a>
+      <form method="post" action="{{ url_for('close_vacancy', job_id=j.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sm btn-line">{{ 'Open again' if j.closed else 'Close' }}</button>
+      </form>
+    </div>
+  </div>
+  {% else %}<p class="muted mb-0">No vacancies yet.</p>{% endfor %}
+</div>
+<h2>Post a vacancy</h2>
+{% endif %}
+{% if errors %}
+<div class="alert alert-danger" role="alert">
+  <ul class="mb-0">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% if not editing %}
+<div class="mb-3">
+  <span class="muted me-2">Quick start:</span>
+  {% for name, preset in PRESETS.items() %}
+  <button type="button" class="btn btn-sm btn-line mb-1" data-preset='{{ preset|tojson }}'>{{ name }}</button>
+  {% endfor %}
+</div>
+{% endif %}
+
+<form method="post" class="panel mb-3" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <label class="form-label" for="title">Job title *</label>
+  <input class="form-control mb-3" id="title" name="title" maxlength="120" value="{{ job.title or '' }}" placeholder="Junior Python Developer">
+
+  <label class="form-label" for="description">Job description *</label>
+  <textarea class="form-control mb-3" id="description" name="description" rows="7" placeholder="Responsibilities, tools and what the person will work on">{{ job.description or '' }}</textarea>
+
+  <div class="row g-3 mb-3">
+    <div class="col-md-6">
+      <label class="form-label" for="required_skills">Required skills *</label>
+      <textarea class="form-control" id="required_skills" name="required_skills" rows="3" placeholder="Python, Flask, SQL">{{ job.required_skills or '' }}</textarea>
+      <div class="form-text">Separate with commas or new lines.</div>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label" for="preferred_skills">Preferred skills</label>
+      <textarea class="form-control" id="preferred_skills" name="preferred_skills" rows="3" placeholder="Git, Docker">{{ job.preferred_skills or '' }}</textarea>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-4">
+    <div class="col-md-4">
+      <label class="form-label" for="min_experience">Minimum experience (years)</label>
+      <input class="form-control" id="min_experience" name="min_experience" type="number" min="0" max="50" step="0.5" value="{{ job.min_experience if job.min_experience is defined else 0 }}">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label" for="positions">Number of positions *</label>
+      <input class="form-control" id="positions" name="positions" type="number" min="1" max="999" value="{{ job.positions or 1 }}">
+    </div>
+    <div class="col-md-5">
+      <label class="form-label" for="education">Education criteria</label>
+      <input class="form-control" id="education" name="education" value="{{ job.education or '' }}" placeholder="B.E. / B.Tech in Computer Science or related field">
+    </div>
+  </div>
+
+  <fieldset class="mb-4">
+    <legend class="form-label fs-6 fw-bold">Achievements you want to see (optional)</legend>
+    {% set chosen = (job.wanted_achievements or '').split(',') %}
+    {% for key, kind in KINDS.items() %}
+    <div class="form-check form-check-inline">
+      <input class="form-check-input" type="checkbox" id="a-{{ key }}" name="wanted_achievements" value="{{ key }}" {{ 'checked' if key in chosen }}>
+      <label class="form-check-label" for="a-{{ key }}">{{ kind[0] }}</label>
+    </div>
+    {% endfor %}
+    <div class="form-text">Ticked items count for 15% of the score.</div>
+  </fieldset>
+
+  <button class="btn btn-accent" type="submit">{{ 'Save changes' if editing else 'Post vacancy' }}</button>
+  <a class="btn btn-link" href="{{ url_for('vacancies') }}">Cancel</a>
+</form>
+{% endblock %}

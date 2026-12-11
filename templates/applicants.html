@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Applicants{% endblock %}
+{% block content %}
+<p class="mb-1"><a href="{{ url_for('team') }}">&larr; Dashboard</a></p>
+<h1 class="mb-1">{{ job.title }}</h1>
+<p class="muted">{{ job.positions }} {{ 'position' if job.positions == 1 else 'positions' }} · {{ rows|length }} {{ 'applicant' if rows|length == 1 else 'applicants' }} · best match first{{ ' · vacancy closed' if job.closed }}</p>
+{% for r in rows %}
+<div class="panel mb-2">
+  <div class="d-flex flex-wrap align-items-center gap-3">
+    <span class="cover-place">{{ loop.index }}</span>
+    <div class="flex-grow-1">
+      <a class="fw-bold" href="{{ url_for('candidate', evaluation_id=r.id) }}">{{ r.name }}</a>
+      <div class="meter my-1"><span style="width: {{ r.overall_score }}%"></span></div>
+      {% for item in r.details.required_found %}<span class="chip">{{ item.skill }}</span>{% endfor %}
+      {% for skill in r.details.required_missing %}<span class="chip chip-miss">{{ skill }} not found</span>{% endfor %}
+    </div>
+    <div class="text-end">
+      <strong class="fs-4">{{ r.overall_score }}%</strong>
+      <div class="small"><span class="dot bg-{{ r.group }}"></span>{{ GROUPS[r.group] }}</div>
+    </div>
+  </div>
+</div>
+{% else %}<div class="panel">No one has applied for this vacancy yet.</div>{% endfor %}
+<p class="muted small mt-3">A score shows how closely a resume matches the job. A person makes every decision.</p>
+{% endblock %}

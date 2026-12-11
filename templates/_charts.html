@@ -1,0 +1,12 @@
+{% macro donut(counts, GROUPS) %}
+{% set total = counts.values()|sum %}
+{% set a = (100 * counts.strong / total) if total else 0 %}
+{% set b = a + ((100 * counts.possible / total) if total else 0) %}
+<div class="d-flex flex-wrap align-items-center gap-4">
+  <div class="donut" role="img" aria-label="{% for k, v in counts.items() %}{{ GROUPS[k] }}: {{ v }}. {% endfor %}"
+       style="background: {% if total %}conic-gradient(var(--strong) 0 {{ a }}%, var(--possible) {{ a }}% {{ b }}%, var(--low) {{ b }}% 100%){% else %}var(--line){% endif %}">
+    <div><div><strong>{{ total }}</strong><br><small class="muted">scored</small></div></div>
+  </div>
+  <ul class="legend">{% for k, v in counts.items() %}<li><span class="dot bg-{{ k }}"></span>{{ GROUPS[k] }}: <strong>{{ v }}</strong></li>{% endfor %}</ul>
+</div>
+{% endmacro %}

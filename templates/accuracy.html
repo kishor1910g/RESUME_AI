@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Accuracy check{% endblock %}
+{% block content %}
+{% include "_jobnav.html" %}
+<h1 class="mb-1">Accuracy check</h1>
+<p class="muted">Does the app order resumes the way people do? Ask a classmate to read the resumes and number them, 1 for the best fit. Scores are hidden here so they cannot copy the app.</p>
+{% if errors %}<div class="alert alert-danger" role="alert">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+<div class="panel mb-3">
+  {{ head('chart', 'Results so far', 'Agreement between each person and the app') }}
+  {% if results %}
+  <table class="table align-middle">
+    <thead><tr><th>Person</th><th>Resumes ranked</th><th>Agreement</th><th>Same first choice</th></tr></thead>
+    <tbody>{% for r in results %}<tr><td>{{ r.judge }}</td><td>{{ r.count }}</td><td>{{ r.value if r.value is not none else 'Cannot be worked out' }}</td><td>{{ 'Yes' if r.top else 'No' }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% if average is not none %}<p class="mb-1"><strong>Average agreement: {{ average }}</strong></p>{% endif %}
+  <p class="muted small mb-0">Spearman rank correlation: 1 means the same order, 0 means no relation, -1 means the opposite order. A few people and resumes give only a rough idea.</p>
+  {% else %}<p class="muted mb-0">No one has ranked these resumes yet.</p>{% endif %}
+</div>
+{% if rows|length >= 3 %}
+<form method="post" class="panel">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label class="form-label" for="judge">Name of the person ranking</label>
+  <input class="form-control mb-3" id="judge" name="judge" maxlength="40" value="{{ judge }}" required>
+  <p class="muted small">Number any 3 or more, for example 5 people from 1 to 5. Leave the others empty.</p>
+  {% for r in rows %}
+  <div class="rank-row">
+    <input class="form-control" type="number" min="1" max="{{ rows|length }}" name="p{{ r.id }}" value="{{ entered.get(r.id, '') }}" aria-label="Position for {{ r.name }}">
+    <span>{{ r.name }}</span>
+    {% if not session.blind %}<a class="small" href="{{ url_for('resume_file', evaluation_id=r.id) }}" target="_blank">Read resume</a>{% endif %}
+  </div>
+  {% endfor %}
+  <button class="btn btn-accent mt-2">Save this order</button>
+</form>
+{% else %}<div class="panel">This job needs at least 3 resumes. Upload some first.</div>{% endif %}
+{% endblock %}

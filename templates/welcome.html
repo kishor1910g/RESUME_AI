@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Welcome{% endblock %}
+{% block content %}
+<section class="cover">
+  <div class="cover-text">
+    <p class="cover-tag">AI resume screening and ranking</p>
+    <h1>Every resume, read the same way.</h1>
+    <p class="cover-sub">Apply once with one resume. Recruiters see a ranked list with the reasons for every score.</p>
+    <div class="d-flex flex-wrap gap-2">
+      <a class="btn btn-lg btn-accent" href="{{ url_for('register', role='applicant') }}">I am looking for a job</a>
+      <a class="btn btn-lg btn-cover" href="{{ url_for('register', role='recruiter') }}">I am hiring</a>
+    </div>
+    <p class="mt-3 mb-0">Registering a company? <a href="{{ url_for('register', role='company') }}">Company account</a></p>
+    <p class="mb-0">Already registered? <a href="{{ url_for('login') }}">Sign in</a></p>
+    {% if request.remote_addr in ['127.0.0.1', '::1'] %}
+    <div class="d-flex flex-wrap gap-2 align-items-center mt-3">
+      <span class="small">Quick demo:</span>
+      {% for role in ['applicant', 'recruiter', 'company'] %}
+      <form method="post" action="{{ url_for('demo_login', role=role) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sm btn-cover">Demo {{ role }}</button>
+      </form>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  <figure class="scene">
+    <canvas id="scene3d" role="img" aria-label="A 3D model of one resume connected to the skills a job may ask for"></canvas>
+    <figcaption>Move your cursor or drag to turn it. Illustration only.</figcaption>
+  </figure>
+</section>
+
+<div class="row g-3 my-1">
+  {% for symbol, title, text in [('upload', 'Add your resume', 'One PDF or Word file works for every company.'), ('building', 'Choose companies', '50 companies in 7 industries, with demo vacancies.'), ('shield', 'Get ranked fairly', 'Skills and meaning are checked. Personal details are set aside.')] %}
+  <div class="col-md-4"><div class="panel h-100">
+    <div class="step-number">{{ icon(symbol) }}</div>
+    <h2>{{ title }}</h2>
+    <p class="muted mb-0">{{ text }}</p>
+  </div></div>
+  {% endfor %}
+</div>
+<div class="row g-3 mt-1 align-items-center">
+  <div class="col-lg-6">
+    <h2 class="h3">A ranked list you can question</h2>
+    <p class="muted">Skills count 60% and meaning 40%. If a job also asks for achievements, they count for 15% of the total. Open a candidate to see what was found and what was not.</p>
+  </div>
+  <div class="col-lg-6">
+  <figure class="cover-card" aria-label="Example of a ranked list">
+    <figcaption>Junior Python Developer <span>example</span></figcaption>
+    {% for place, name, score, skills in [(1, 'Candidate A', 86, 'Python · Flask · SQL'), (2, 'Candidate B', 71, 'Python · SQL'), (3, 'Candidate C', 48, 'Python')] %}
+    <div class="cover-row">
+      <span class="cover-place">{{ place }}</span>
+      <div class="flex-grow-1">
+        <div class="d-flex justify-content-between"><strong>{{ name }}</strong><span>{{ score }}%</span></div>
+        <div class="meter"><span style="width: {{ score }}%"></span></div>
+        <small class="muted">{{ skills }}</small>
+      </div>
+    </div>
+    {% endfor %}
+  </figure>
+  </div>
+</div>
+<script defer src="{{ url_for('static', filename='js/scene3d.js') }}"></script>
+{% endblock %}

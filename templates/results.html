@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% from "_charts.html" import donut %}
+{% block title %}Results{% endblock %}
+{% block content %}
+<h1 class="mb-3">{{ job.title }}</h1>
+{% include "_jobnav.html" %}
+{% if not rows %}
+<div class="panel">
+  <p class="mb-3">No resumes scored for this job yet.</p>
+  <a class="btn btn-accent" href="{{ url_for('upload', job_id=job.id) }}">Upload resumes</a>
+</div>
+{% else %}
+{% if backup_in_use %}<div class="alert alert-warning">The AI model is not loaded, so a simpler word-matching method is in use. Run check_env.py and restart the app.</div>{% endif %}
+{% if podium|length > 1 %}
+<ol class="podium" aria-label="Top candidates">
+  {% for r in podium %}
+  <li class="place-{{ loop.index }}">
+    <a href="{{ url_for('candidate', evaluation_id=r.id) }}">{{ r.name }}</a>
+    <strong data-count-up="{{ r.overall_score }}">{{ r.overall_score }}%</strong>
+    <div class="step">{{ loop.index }}</div>
+  </li>
+  {% endfor %}
+</ol>
+{% endif %}
+<div class="row g-3 mb-3">
+  <div class="col-lg-5"><div class="panel h-100">{{ head('users', 'Groups', 'How well resumes match') }}{{ donut(counts, GROUPS) }}</div></div>
+  <div class="col-lg-7"><div class="panel h-100">
+    {{ head('trophy', 'Top ' ~ [rows|length, 6]|min ~ ' compared', 'Overall match score') }}
+    {% for r in rows[:6] %}
+    <div class="bar-row"><a href="{{ url_for('candidate', evaluation_id=r.id) }}">{{ r.name }}</a>
+      <div class="meter"><span style="width: {{ r.overall_score }}%"></span></div><small>{{ r.overall_score }}%</small></div>
+    {% endfor %}
+  </div></div>
+  <div class="col-lg-6"><div class="panel h-100">
+    {{ head('code', 'Who has each required skill', 'Share of resumes showing it') }}
+    {% for skill, have, percent in coverage %}
+    <div class="bar-row"><span>{{ skill }}</span><div class="meter"><span style="width: {{ percent }}%"></span></div><small>{{ have }}/{{ rows|length }}</small></div>
+    {% endfor %}
+  </div></div>
+  <div class="col-lg-6"><div class="panel h-100">
+    {{ head('ribbon', 'Asked achievements' if job.wanted_achievements else 'Achievements found', 'Share of resumes showing it') }}
+    {% for name, have in achieved %}
+    <div class="bar-row"><span>{{ name }}</span><div class="meter"><span style="width: {{ 100 * have / rows|length }}%"></span></div><small>{{ have }}/{{ rows|length }}</small></div>
+    {% else %}<p class="muted mb-0">None found.</p>{% endfor %}
+  </div></div>
+</div>
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <a class="btn btn-accent" href="{{ url_for('report', job_id=job.id) }}">PDF report</a>
+  <a class="btn btn-line" href="{{ url_for('export_csv', job_id=job.id) }}">Export to Excel (CSV)</a>
+  <form method="post" action="{{ url_for('rescore', job_id=job.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-line">Re-score all</button>
+  </form>
+  <select class="form-select w-auto ms-auto" id="sort" aria-label="Sort candidates">
+    <option value="order">Sort: best match</option>
+    <option value="skill">Sort: skill score</option>
+    <option value="years">Sort: experience</option>
+    <option value="achievements">Sort: achievements</option>
+  </select>
+  <input class="form-control search" id="search" type="search" placeholder="Search name or skill" aria-label="Search candidates">
+</div>
+
+<div class="mb-2" role="group" aria-label="Show group">
+  <button type="button" class="btn btn-sm btn-line active" data-filter="group" data-value="">All groups</button>
+  {% for key, name in GROUPS.items() %}<button type="button" class="btn btn-sm btn-line" data-filter="group" data-value="{{ key }}">{{ name }}</button>
+  {% endfor %}
+</div>
+<div class="mb-2" role="group" aria-label="Must have skill">
+  <button type="button" class="btn btn-sm btn-line active" data-filter="skill" data-value="">Any skills</button>
+  {% for skill, have, percent in coverage %}<button type="button" class="btn btn-sm btn-line" data-filter="skill" data-value="{{ skill|lower }}">Has {{ skill }}</button>
+  {% endfor %}
+</div>
+{% if shown_kinds %}
+<div class="mb-3" role="group" aria-label="Show achievement">
+  <button type="button" class="btn btn-sm btn-line active" data-filter="achievement" data-value="">Any achievement</button>
+  {% for key in shown_kinds %}<button type="button" class="btn btn-sm btn-line" data-filter="achievement" data-value="{{ key }}">{{ key|achievement }}</button>
+  {% endfor %}
+</div>
+{% endif %}
+
+<form method="get" action="{{ url_for('compare', job_id=job.id) }}">
+  {% set sent = rows|rejectattr('source', 'equalto', 'pool')|list %}
+  {% set pool = rows|selectattr('source', 'equalto', 'pool')|list %}
+  {% for heading, tier in [('Sent to your company', sent), ('From the common resume pool', pool)] %}
+  {% if tier %}
+  <div class="tier mb-3">
+  <h2 class="tier-title">{{ heading }} ({{ tier|length }})</h2>
+  {% for key, name in GROUPS.items() %}
+  {% set members = tier|selectattr('group', 'equalto', key)|list %}
+  {% if members %}
+  <section class="group group-{{ key }} mb-3">
+    <h2><span class="dot bg-{{ key }}"></span>{{ name }} ({{ members|length }})</h2>
+    {% for r in members %}
+    {% set d = r.details %}
+    <div class="candidate" data-group="{{ key }}" data-order="{{ r.rank }}" data-skill="{{ r.skill_score }}" data-years="{{ d.years or 0 }}" data-count="{{ d.achievements|length }}"
+         data-skills="|{% for f in d.required_found %}{{ f.skill|lower }}|{% endfor %}" data-achievements="{{ d.achievements|join(' ') }}"
+         data-search="{{ (r.name ~ ' ' ~ d.all_skills|join(' ') ~ ' ' ~ r.review_status)|lower }}">
+      <input class="form-check-input" type="checkbox" name="c" value="{{ r.id }}" aria-label="Compare {{ r.name }}">
+      <div class="rank">#{{ r.rank }}</div>
+      <div>
+        <a class="fw-bold" href="{{ url_for('candidate', evaluation_id=r.id) }}">{{ r.name }}</a>
+        {% if r.applied %}<span class="chip ms-2">Applied</span>{% endif %}
+        {% if r.review_status != 'New' %}<span class="chip chip-alt ms-2">{{ r.review_status }}</span>{% endif %}
+        <div class="mt-1">
+          {% for f in d.required_found %}<span class="chip">{{ f.skill }}</span>{% endfor %}
+          {% for s in d.required_missing %}<span class="chip chip-miss">{{ s }} not found</span>{% endfor %}
+          {% for k in d.achievements %}<span class="chip chip-award">{{ k|achievement }}</span>{% endfor %}
+        </div>
+      </div>
+      <div class="score"><strong data-count-up="{{ r.overall_score }}">{{ r.overall_score }}%</strong>
+        <div class="meter"><span style="width: {{ r.overall_score }}%"></span></div>
+        <small class="muted">skill {{ r.skill_score }} · meaning {{ r.semantic_score }}</small></div>
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+  {% endfor %}
+  </div>
+  {% endif %}
+  {% endfor %}
+  <button class="btn btn-accent" type="submit">Compare ticked (2 to 4)</button>
+  <p class="muted small mt-2">Groups help you decide what to read first. Nobody is rejected automatically. Method: {{ rows[0].details.method }}.</p>
+</form>
+{% endif %}
+{% endblock %}

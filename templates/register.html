@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Create account{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  {% include "_side.html" %}
+  <div class="col-md-8 col-lg-6">
+    <form method="post" class="panel h-100">
+      <h1>Create account</h1>
+      <nav class="account-types mb-3" aria-label="Account type">
+        {% for kind in ['applicant', 'recruiter', 'company'] %}<a href="{{ url_for('register', role=kind) }}" {{ 'aria-current=page' if role == kind }}>{{ kind|capitalize }}</a>{% endfor %}
+      </nav>
+      {% if errors %}<div class="alert alert-danger" role="alert">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="form-label" for="name">Full name</label>
+      <input class="form-control mb-3" id="name" name="name" maxlength="80" value="{{ request.form.name }}" required>
+      <label class="form-label" for="email">Email</label>
+      <input class="form-control mb-3" type="email" id="email" name="email" value="{{ request.form.email }}" required>
+      <label class="form-label" for="password">Password (8 characters or more)</label>
+      <input class="form-control mb-3" type="password" id="password" name="password" minlength="8" required>
+      {% if role == 'recruiter' %}
+      <label class="form-label" for="company_code">Company code</label>
+      <input class="form-control mb-1 text-uppercase" id="company_code" name="company_code" maxlength="12" value="{{ request.form.company_code }}" placeholder="XXXX-XXXX" autocomplete="off" required>
+      <p class="muted small">Your company account gives you this. <a href="{{ url_for('register', role='company') }}">Register a company</a></p>
+      {% elif role == 'company' %}
+      <label class="form-label" for="company_id">Company</label>
+      <select class="form-select mb-3" id="company_id" name="company_id" required>
+        <option value="">Choose</option>
+        <option value="new" {{ 'selected' if request.form.company_id == 'new' }}>My company is not listed</option>
+        {% for c in companies %}<option value="{{ c.id }}" {{ 'selected' if request.form.company_id == c.id|string }}>{{ c.name }}</option>{% endfor %}
+      </select>
+      <fieldset id="new-company">
+        <legend class="fs-6 muted">New company details</legend>
+        <input class="form-control mb-2" name="company_name" maxlength="60" value="{{ request.form.company_name }}" placeholder="Company name" aria-label="Company name">
+        <input class="form-control mb-2" name="city" maxlength="40" value="{{ request.form.city }}" placeholder="City" aria-label="City">
+        <select class="form-select mb-3" name="sector" aria-label="Industry">
+          {% for sector in sectors %}<option {{ 'selected' if request.form.sector == sector }}>{{ sector }}</option>{% endfor %}
+        </select>
+      </fieldset>
+      {% if need_code %}
+      <label class="form-label" for="code">Official code (given to company officials only)</label>
+      <input class="form-control mb-3" type="password" id="code" name="code" required>
+      {% endif %}
+      {% else %}
+      <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" id="consent" name="consent" value="1" {{ 'checked' if request.form.consent }}>
+        <label class="form-check-label" for="consent">Let recruiters of every company find my resume, name and contact details. Optional; you can change it later.</label>
+      </div>
+      {% endif %}
+      <button class="btn btn-accent w-100">Create account</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

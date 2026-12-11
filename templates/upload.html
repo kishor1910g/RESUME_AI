@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Upload resumes{% endblock %}
+{% block content %}
+<h1 class="mb-3">{{ job.title }}</h1>
+{% include "_jobnav.html" %}
+<div class="panel mb-3">
+  <h2>Upload resumes</h2>
+  <form method="post" enctype="multipart/form-data" id="upload-form"
+        data-one="{{ url_for('upload_one', job_id=job.id) }}" data-limit="{{ limit }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="drop mb-3" for="resumes">
+      <strong>Drag resumes here, or choose files</strong><br>
+      <span class="muted">PDF or DOCX, up to {{ limit }} files, 10 MB each</span>
+      <input class="form-control" type="file" id="resumes" name="resumes" accept=".pdf,.docx" multiple required>
+    </label>
+    <button class="btn btn-accent" type="submit">Upload and score</button>
+  </form>
+  <div id="progress-area" class="mt-3" hidden>
+    <div class="progress" role="progressbar" aria-label="Upload progress">
+      <div class="progress-bar" id="progress-bar" style="width: 0%"></div>
+    </div>
+    <p class="muted mt-2 mb-0" id="progress-text" aria-live="polite"></p>
+  </div>
+</div>
+<div class="panel mb-3" id="results-panel" {% if not results %}hidden{% endif %}>
+  <h2>This batch</h2>
+  <ul class="list-unstyled mb-2" id="results-list">
+    {% for r in results %}
+    <li class="activity"><span>{{ r.file }}</span><span class="state-{{ r.status }}">{{ r.message }}</span></li>
+    {% endfor %}
+  </ul>
+  <a class="btn btn-accent" href="{{ url_for('results', job_id=job.id) }}">See ranking</a>
+</div>
+{% if failed %}
+<details class="panel">
+  <summary>Files that could not be read ({{ failed|length }})</summary>
+  {% for f in failed %}
+  <div class="activity"><span>{{ f.original_name }}</span><span class="state-error">{{ f.error_message }}</span></div>
+  {% endfor %}
+</details>
+{% endif %}
+{% endblock %}
