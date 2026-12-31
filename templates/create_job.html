@@ -51,6 +51,10 @@
     </div>
   </div>
 
+  <label class="form-label" for="salary">Salary (optional)</label>
+  <input class="form-control mb-1" id="salary" name="salary" maxlength="60" value="{{ job.salary or '' }}" placeholder="3 to 5 lakh a year">
+  <div class="form-text mb-4">Applicants see this. Leave it empty if you do not want to share it.</div>
+
   <fieldset class="mb-4">
     <legend class="form-label fs-6 fw-bold">Achievements you want to see (optional)</legend>
     {% set chosen = (job.wanted_achievements or '').split(',') %}

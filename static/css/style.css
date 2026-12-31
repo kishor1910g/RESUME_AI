@@ -221,3 +221,45 @@ summary { cursor: pointer; font-weight: 700; }
 .top-company { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .3rem; padding: .75rem; border: 1px solid var(--line); border-radius: 10px; height: 100%; text-decoration: none; color: inherit; }
 .top-company:hover { border-color: var(--green); }
 .rank-row { display: grid; grid-template-columns: 5.5rem 1fr auto; gap: .75rem; align-items: center; margin-bottom: .4rem; }
+
+/* Applicant inbox, laid out like email */
+.mail-list { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.mail-row { display: grid; grid-template-columns: auto 11rem 1fr auto; gap: 1rem; align-items: center; padding: .7rem 1rem; color: var(--muted); text-decoration: none; border-left: 3px solid transparent; }
+.mail-row + .mail-row, .mail-item + .mail-item { border-top: 1px solid var(--line); }
+.mail-row:hover, .mail-row:focus-visible { background: #18211b; }
+.mail-from, .mail-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-from, .mail-subject { color: var(--ink); }
+.mail-date { color: var(--muted); font-size: .85rem; white-space: nowrap; }
+.mail-new { border-left-color: var(--green); background: #141c16; }
+.mail-new .mail-from, .mail-new .mail-subject { font-weight: 700; }
+.mail-new .mail-date { color: var(--green); font-weight: 700; }
+.mail-empty { padding: 3rem 1rem; text-align: center; }
+.mail-title { font-size: 1.5rem; margin-bottom: 1rem; }
+.mail-item { padding: 1.1rem 1.25rem; }
+.mail-item header { display: flex; gap: .8rem; align-items: center; margin-bottom: .9rem; }
+.mail-body { margin: 0 0 0 3.6rem; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .mail-row { grid-template-columns: auto 1fr auto; row-gap: .1rem; }
+  .mail-row .logo { grid-row: 1 / 3; }
+  .mail-from { grid-area: 1 / 2; }
+  .mail-row .mail-date { grid-area: 1 / 3; }
+  .mail-text { grid-area: 2 / 2 / 3 / 4; }
+  .mail-body { margin-left: 0; }
+}
+
+/* Resume builder: template choices */
+.h2-like { font-size: 1.1rem; font-weight: 700; margin-bottom: .9rem; }
+.designs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+@media (min-width: 700px) { .designs { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; } }
+.design { position: relative; display: flex; flex-direction: column; padding: .5rem; border: 2px solid var(--line); border-radius: 12px; cursor: pointer; }
+.design:hover { border-color: #4b5d50; }
+.design input { position: absolute; opacity: 0; }
+.design img { width: 100%; height: auto; border-radius: 6px; margin-bottom: .5rem; background: #fff; }
+.design:has(input:checked) { border-color: var(--green); background: #18211b; }
+.design:has(input:checked)::after { content: "Selected"; position: absolute; top: .9rem; right: .9rem; padding: .1rem .6rem; border-radius: 999px; background: var(--green); color: var(--on-green); font-size: .75rem; font-weight: 700; }
+.design:has(input:focus-visible) { outline: 3px solid var(--green); outline-offset: 3px; }
+.photo-now { width: 88px; height: 88px; border-radius: 12px; object-fit: cover; }
+
+/* Demo accounts: change company */
+.demo-switch { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-bottom: 1rem; }
+.demo-switch select { width: auto; max-width: 100%; }

@@ -31,6 +31,7 @@ DEMO ACCOUNTS (this laptop only)
   demo.recruiter@example.com
   demo.company@example.com
   Password for all three:  demo1234
+  Demo recruiter and demo company: choose one of six companies.
   Company code for a new demo recruiter:  DEMO-2026
   Made-up resumes to upload are in the demo_files folder.
   Open the Recruiter tab once before using the code.

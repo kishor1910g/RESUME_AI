@@ -1,8 +1,10 @@
 import io
+import os
 import unittest
 
 import docx
 import pymupdf
+from PIL import Image
 
 from common import AppTest
 
@@ -53,6 +55,73 @@ class BuilderTests(AppTest):
         page = self.client.get("/me").data
         self.assertIn(b"Kishore_G_Resume.pdf", page)
         self.assertIn(b"Build your resume", page)
+
+    def photo(self, size=(300, 500)):
+        out = io.BytesIO()
+        Image.new("RGB", size, "teal").save(out, "PNG")
+        out.seek(0)
+        return out
+
+    def test_every_design_reads_back_correctly(self):
+        """Two columns must not be mixed up, in either file type."""
+        import resume_builder
+        from ai_engine import resume_parser as parser
+        for design in resume_builder.DESIGNS:
+            data = {**resume_builder.DEMO, "design": design}
+            for make, kind in ((resume_builder.make_pdf, ".pdf"),
+                               (resume_builder.make_docx, ".docx")):
+                path = os.path.join(self.folder.name, design + kind)
+                with open(path, "wb") as handle:
+                    handle.write(make(data))
+                text = parser.extract_text(path, kind)
+                found = parser.split_sections(text)
+                with self.subTest(design=design, kind=kind):
+                    self.assertEqual(parser.find_name(text), "Kishore G")
+                    self.assertEqual(parser.find_email(text), data["email"])
+                    skills = " ".join(found["skills"])
+                    for word in resume_builder.words(data["skills"]):
+                        self.assertIn(word, skills)
+                    self.assertNotIn("hackathon", skills)
+                    self.assertEqual(parser.experience_years(text, found), 0.4)
+
+    def test_design_choice_and_optional_photo(self):
+        page = self.client.get("/me/build").data
+        self.assertEqual(page.count(b'name="design"'), 6)
+        self.assertNotIn(b"keep_photo", page)
+        plain = self.post(action="pdf", design="navy")
+        self.assertEqual(plain.status_code, 200)
+        shown = self.post(action="preview", design="navy",
+                          photo=(self.photo(), "me.png"))
+        self.assertIn("inline", shown.headers["Content-Disposition"])
+
+        def pictures(response):
+            page = pymupdf.open(stream=response.data, filetype="pdf")[0]
+            return max(i[2] for i in page.get_images())  # symbols are small
+        self.assertLess(pictures(plain), 200)
+        self.assertGreater(pictures(shown), 200)
+        page = self.client.get("/me/build").data
+        self.assertIn(b"keep_photo", page)
+        self.assertRegex(page, rb'value="navy" checked')
+        kept = self.post(action="pdf", design="green", keep_photo="1")
+        self.assertGreater(pictures(kept), 200)
+        self.post(action="draft")  # box not ticked: the photo is removed
+        self.assertNotIn(b"keep_photo", self.client.get("/me/build").data)
+
+    def test_bad_photo_and_unknown_design(self):
+        page = self.post(action="pdf", photo=(io.BytesIO(b"not a picture"), "x.png"))
+        self.assertIn(b"must be a JPG", page.data)
+        self.assertEqual(self.post(action="pdf", design="../x").mimetype,
+                         "application/pdf")
+
+    def test_photo_does_not_change_the_words_that_are_scored(self):
+        import resume_builder
+        import resume_photo
+        from werkzeug.datastructures import FileStorage
+        stored, _ = resume_photo.read(FileStorage(self.photo(), filename="a.png"))
+        texts = [pymupdf.open(stream=resume_builder.make_pdf(
+            {**resume_builder.DEMO, "photo": p}), filetype="pdf")[0].get_text().split()
+            for p in ("", stored)]
+        self.assertEqual(*map(sorted, texts))
 
     def test_missing_details_and_other_roles(self):
         page = self.post(action="pdf", email="bad", skills="").data

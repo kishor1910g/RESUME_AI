@@ -5,7 +5,7 @@ from ai_engine.achievements import clean_keys
 from text_utils import split_skills
 
 JOB_FIELDS = ("title", "description", "required_skills", "preferred_skills",
-              "min_experience", "education", "wanted_achievements")
+              "min_experience", "education", "wanted_achievements", "salary")
 
 
 def validate_job(form):
@@ -24,6 +24,9 @@ def validate_job(form):
         errors.append("Job description must be at least 30 characters.")
     elif len(data["description"]) > 20000:
         errors.append("Job description must be 20,000 characters or fewer.")
+
+    if len(data["salary"]) > 60:
+        errors.append("Salary must be 60 characters or fewer.")
 
     required = split_skills(data["required_skills"])
     preferred = split_skills(data["preferred_skills"])

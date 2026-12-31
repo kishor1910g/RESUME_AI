@@ -1,8 +1,11 @@
 """Save uploaded resumes, read them and score them."""
 import hashlib
+import io
 import json
 import logging
 import os
+
+from werkzeug.datastructures import FileStorage
 
 from ai_engine import resume_parser as parser
 from ai_engine.ranking_engine import evaluate
@@ -154,6 +157,31 @@ def process_upload(db, job, upload, folder, matcher):
                  job["company_id"])
     db.commit()
     return result("ok", f"Scored {overall:g}%")
+
+
+def refresh_samples(db, job, files, folder, matcher):
+    """Swap the sample resumes of an earlier version for today's files.
+    Status, notes and messages stay with each person."""
+    for name, content in files:
+        old = db.execute(
+            """SELECT r.* FROM resumes r JOIN evaluations e ON e.resume_id = r.id
+               WHERE e.job_id = ? AND r.original_name = ?""",
+            (job["id"], name)).fetchone()
+        if old is None or old["file_hash"] == hashlib.sha256(content).hexdigest():
+            continue
+        if "Fictional sample resume" not in old["raw_text"]:
+            continue  # not one of ours
+        resume, error = store_resume(
+            db, FileStorage(io.BytesIO(content), filename=name), folder,
+            old["company_id"])
+        if error:
+            continue
+        db.execute("UPDATE OR REPLACE evaluations SET resume_id = ? "
+                   "WHERE resume_id = ? AND job_id = ?",
+                   (resume["id"], old["id"], job["id"]))
+        score_resume(db, job, resume, matcher)
+    remove_orphans(db, folder)
+    db.commit()
 
 
 def remove_orphans(db, folder):

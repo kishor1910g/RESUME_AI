@@ -3,18 +3,27 @@
 {% block content %}
 <p class="mb-1"><a href="{{ url_for('me') }}">&larr; My profile</a></p>
 <h1 class="mb-1">Build your resume</h1>
-<p class="muted">Fill in your details. You get a neat one-page style resume to download as PDF or Word, or save it straight to your profile. There is no photo, age or gender box, because the ranking never uses them.</p>
+<p class="muted">Fill in your details, then pick a template. Download it as PDF or Word, or save it straight to your profile.</p>
 <p class="mb-3"><a class="btn btn-line" href="{{ url_for('build_resume', demo=1) }}">Fill demo details</a>
   <a class="btn btn-line" href="{{ url_for('build_resume') }}">My saved draft</a></p>
 {% if errors %}<div class="alert alert-danger" role="alert">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
-<form method="post" class="panel" novalidate>
+<form method="post" class="panel" enctype="multipart/form-data" data-repeat novalidate>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <h2>About you</h2>
   <div class="row g-3 mb-3">
     <div class="col-md-6"><label class="form-label" for="name">Full name *</label><input class="form-control" id="name" name="name" maxlength="80" value="{{ d.name or '' }}"></div>
+    <div class="col-md-6"><label class="form-label" for="headline">Title under your name</label><input class="form-control" id="headline" name="headline" maxlength="80" placeholder="B.Com Fresher, Python Developer" value="{{ d.headline }}"></div>
     <div class="col-md-6"><label class="form-label" for="email">Email *</label><input class="form-control" id="email" name="email" type="email" maxlength="120" value="{{ d.email or '' }}"></div>
     <div class="col-md-6"><label class="form-label" for="phone">Phone</label><input class="form-control" id="phone" name="phone" maxlength="30" value="{{ d.phone or '' }}"></div>
     <div class="col-md-6"><label class="form-label" for="city">City</label><input class="form-control" id="city" name="city" maxlength="60" value="{{ d.city or '' }}"></div>
+    <div class="col-md-6"><label class="form-label" for="links">LinkedIn, GitHub or website</label><input class="form-control" id="links" name="links" maxlength="200" placeholder="linkedin.com/in/you, github.com/you" value="{{ d.links }}"></div>
+  </div>
+  <div class="mb-3 d-flex gap-3 align-items-start">
+    {% if d.photo %}<img class="photo-now" src="data:image/jpeg;base64,{{ d.photo }}" alt="Your saved photo">{% endif %}
+    <div class="flex-grow-1"><label class="form-label" for="photo">Photo <span class="muted small">optional</span></label>
+      <input class="form-control" type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp">
+      {% if d.photo %}<div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="keep_photo" name="keep_photo" value="1" checked><label class="form-check-label" for="keep_photo">Keep my saved photo</label></div>{% endif %}
+      <p class="muted small mb-0 mt-1">JPG, PNG or WebP, up to 5 MB. A photo does not change your score, because the ranking reads only the words.</p></div>
   </div>
   <label class="form-label" for="summary">Short summary</label>
   <textarea class="form-control mb-3" id="summary" name="summary" rows="2" maxlength="500" placeholder="Two lines about your goal and strengths">{{ d.summary or '' }}</textarea>
@@ -24,9 +33,10 @@
   <h2>Education *</h2>
   {% for n in rows %}{% set e = (d.education or [])[n] if (d.education or [])|length > n else {} %}
   <div class="row g-2 mb-2">
-    <div class="col-md-5"><input class="form-control" name="education_degree_{{ n }}" maxlength="150" placeholder="Degree, e.g. B.Tech Robotics and AI" value="{{ e.degree or '' }}" aria-label="Degree {{ n + 1 }}"></div>
-    <div class="col-md-5"><input class="form-control" name="education_school_{{ n }}" maxlength="150" placeholder="College or school" value="{{ e.school or '' }}" aria-label="College {{ n + 1 }}"></div>
-    <div class="col-md-2"><input class="form-control" name="education_year_{{ n }}" maxlength="150" placeholder="Years" value="{{ e.year or '' }}" aria-label="Years {{ n + 1 }}"></div>
+    <div class="col-md-4"><input class="form-control" name="education_degree_{{ n }}" maxlength="150" placeholder="Degree, e.g. B.Tech Robotics and AI" value="{{ e.degree or '' }}" aria-label="Degree {{ n + 1 }}"></div>
+    <div class="col-md-3"><input class="form-control" name="education_school_{{ n }}" maxlength="150" placeholder="College or school" value="{{ e.school or '' }}" aria-label="College {{ n + 1 }}"></div>
+    <div class="col-md-3"><input class="form-control" name="education_year_{{ n }}" maxlength="150" placeholder="2022 - 2026" value="{{ e.year or '' }}" aria-label="Years {{ n + 1 }}"></div>
+    <div class="col-md-2"><input class="form-control" name="education_score_{{ n }}" maxlength="150" placeholder="CGPA or %" value="{{ e.score or '' }}" aria-label="Marks {{ n + 1 }}"></div>
   </div>{% endfor %}
 
   <h2 class="mt-3">Experience and internships</h2>
@@ -48,13 +58,30 @@
       <textarea class="form-control" id="achievements" name="achievements" rows="4" maxlength="800" placeholder="Won first place in a college hackathon">{{ d.achievements or '' }}</textarea></div>
     <div class="col-md-6"><label class="form-label" for="certifications">Certifications <span class="muted small">one per line</span></label>
       <textarea class="form-control" id="certifications" name="certifications" rows="4" maxlength="800" placeholder="Python for Everybody, Coursera">{{ d.certifications or '' }}</textarea></div>
+    <div class="col-md-6"><label class="form-label" for="languages">Languages</label><input class="form-control" id="languages" name="languages" maxlength="150" placeholder="Tamil, English" value="{{ d.languages }}"></div>
+    <div class="col-md-6"><label class="form-label" for="interests">Interests</label><input class="form-control" id="interests" name="interests" maxlength="200" placeholder="Chess, Reading" value="{{ d.interests }}"></div>
+    <div class="col-12"><label class="form-label" for="references">References <span class="muted small">optional, one per line</span></label>
+      <textarea class="form-control" id="references" name="references" rows="2" maxlength="500" placeholder="Name, role, college or company">{{ d.references }}</textarea>
+      <p class="muted small mb-0 mt-1">Ask the person first, and leave out their phone number.</p></div>
+    <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="declaration" name="declaration" value="1" {{ 'checked' if d.declaration }}><label class="form-check-label" for="declaration">Add a declaration that the details are true</label></div></div>
   </div>
+  <fieldset class="mb-4">
+    <legend class="h2-like">Pick a template</legend>
+    <div class="designs">
+      {% for key, (name, note) in designs.items() %}
+      <label class="design"><input type="radio" name="design" value="{{ key }}" {{ 'checked' if d.design == key }}>
+        <img src="{{ url_for('static', filename='img/resumes/' ~ key ~ '.png') }}" alt="" width="360" height="509" loading="lazy">
+        <strong>{{ name }}</strong><small class="muted">{{ note }}</small></label>
+      {% endfor %}
+    </div>
+  </fieldset>
   <div class="d-flex flex-wrap gap-2">
+    <button class="btn btn-line" name="action" value="preview" formtarget="_blank">Preview</button>
     <button class="btn btn-accent" name="action" value="pdf">{{ icon('file') }} Download PDF</button>
     <button class="btn btn-line" name="action" value="docx">{{ icon('file') }} Download Word</button>
     <button class="btn btn-line" name="action" value="portal">{{ icon('upload') }} Save to my profile</button>
     <button class="btn btn-line" name="action" value="draft">Save draft</button>
   </div>
-  <p class="muted small mt-2 mb-0">Your details are kept as a draft so you can come back. Write only true facts.</p>
+  <p class="muted small mt-2 mb-0">Your details and photo are kept as a draft, so you can come back and try another template. Write only true facts.</p>
 </form>
 {% endblock %}

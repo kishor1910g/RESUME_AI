@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Inbox{% endblock %}
+{% from "_logo.html" import logo %}
+{% block content %}
+<h1 class="mb-3">Inbox</h1>
+<div class="mail-list">
+  {% for m in mails %}
+  <a class="mail-row {{ 'mail-new' if m.fresh }}" href="{{ url_for('thread', thread_id=m.id) }}">
+    {{ logo(m.company) }}
+    <span class="mail-from">{{ m.company }}</span>
+    <span class="mail-text"><span class="mail-subject">{{ m.subject }}</span> <span class="muted">- {{ m.preview }}</span></span>
+    <time class="mail-date" datetime="{{ m.latest }}">{{ m.latest|mail_date }}</time>
+    {% if m.fresh %}<span class="visually-hidden">New</span>{% endif %}
+  </a>
+  {% else %}
+  <p class="mail-empty muted mb-0">Your inbox is empty.</p>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -25,15 +25,25 @@
     <div><dt>Location</dt><dd>{{ company.city }}</dd></div>
     <div><dt>Open roles</dt><dd>{{ jobs|length }}</dd></div>
     <div><dt>Positions to fill</dt><dd>{{ positions }}</dd></div>
+    {% if details.founded %}<div><dt>Founded</dt><dd>{{ details.founded }}</dd></div>{% endif %}
+    {% if details.employees %}<div><dt>Company size</dt><dd>{{ details.employees }}</dd></div>{% endif %}
+    {% if details.website %}<div><dt>Website</dt><dd><a href="{{ details.website }}" target="_blank" rel="noopener noreferrer">{{ details.website|replace('https://', '')|replace('http://', '')|replace('www.', '') }}</a></dd></div>{% endif %}
   </dl>
-  {% if company.founded %}<p class="small mb-1">Founded in {{ company.founded }}</p>{% endif %}
-  {% if company.employees %}<p class="small mb-1">Employees: {{ company.employees }}</p>{% endif %}
-  {% if company.description %}<p class="mt-2">{{ company.description }}</p>{% endif %}
+  {% if details.description %}<p class="mt-3">{{ details.description }}</p>{% endif %}
+  {% if details.locations %}
+  <h3 class="role-head">Main locations</h3>
+  <div>{% for place in details.locations|skills %}<span class="chip chip-alt">{{ place }}</span>{% endfor %}</div>
+  {% endif %}
+  {% if details.hiring %}
+  <h3 class="role-head">How they hire</h3>
+  <ol>{% for line in details.hiring.splitlines() if line.strip() %}<li>{{ line }}</li>{% endfor %}</ol>
+  {% endif %}
   {% if company.growth %}
   <h3 class="role-head">Company growth</h3>
   <ul>{% for line in company.growth.splitlines() if line.strip() %}<li>{{ line }}</li>{% endfor %}</ul>
   {% endif %}
-  {% if company.founded or company.employees or company.description or company.growth %}<p class="muted small">Shared by the company.</p>{% endif %}
+  {% if company.founded or company.employees or company.description or company.growth or company.website or company.locations or company.hiring %}<p class="muted small">Shared by the company{{ ', except the ' ~ general|join(', ')|replace('description', 'summary')|replace('founded', 'founding year') ~ ', which RESUME_AI added from public facts' if general }}.</p>
+  {% elif general %}<p class="muted small">General public facts added by RESUME_AI, not sent by the company.</p>{% endif %}
   {% if asked %}<p class="small muted mb-1">Skills this company is asking for</p>
   <div>{% for s in asked %}<span class="chip">{{ s }}</span>{% endfor %}</div>{% endif %}
 </div>
@@ -42,7 +52,7 @@
   {{ head('briefcase', 'Roles open now', 'Choose a role to read it and apply') }}
   {% for job, found, missing in jobs %}
   <div class="activity"><a class="fw-bold" href="#role-{{ job.id }}">{{ job.title }}</a>
-    <span class="muted small">{{ job.positions }} {{ 'position' if job.positions == 1 else 'positions' }}{{ ' · Applied' if job.id in applied }}</span></div>
+    <span class="muted small text-end">{% if job.salary %}{{ job.salary }} · {% endif %}{{ job.positions }} {{ 'position' if job.positions == 1 else 'positions' }}{{ ' · Applied' if job.id in applied }}<br>{{ (job.required_skills|skills)[:5]|join(', ') }}</span></div>
   {% endfor %}
 </div>
 {% endif %}
@@ -54,6 +64,7 @@
   <h3 class="role-head">What it needs</h3>
   {% if job.preferred_skills %}<p class="small mb-1">Good to have: {{ job.preferred_skills }}</p>{% endif %}
   <p class="muted">{{ job.positions }} {{ 'position' if job.positions == 1 else 'positions' }} · Experience: {{ '%g'|format(job.min_experience) }} years · {{ job.education or 'Any education' }}</p>
+  <p class="mb-2">Salary: <strong>{{ job.salary or 'Not shared' }}</strong></p>
   <div class="mb-2">
     {% if has_resume %}
       {% for s in found %}<span class="chip">{{ s }} in your resume</span>{% endfor %}
@@ -71,6 +82,7 @@
   <form method="post" action="{{ url_for('apply', job_id=job.id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button class="btn btn-accent" {{ 'disabled' if not has_resume }}>Apply with my resume</button>
+    {% if has_resume %}<a class="btn btn-line" href="{{ url_for('resume_check', job_id=job.id) }}">Check my resume first</a>{% endif %}
   </form>
   {% endif %}
 </div>

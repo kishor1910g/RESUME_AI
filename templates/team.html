@@ -28,12 +28,32 @@
   </div>
   {% else %}<p class="muted mb-0">No open vacancies. Post one to receive applications.</p>{% endfor %}
 </div>
+{% if waiting %}
+<div class="panel mb-3">
+  {{ head('users', 'Waiting for your approval (' ~ waiting|length ~ ')', 'They used your company code, but cannot see anything until you approve') }}
+  {% for p in waiting %}
+  <div class="activity align-items-center">
+    <div><strong>{{ p.name }}</strong><br><small class="muted">{{ p.email }} · asked on {{ p.created_at }}</small></div>
+    <div class="d-flex gap-2">
+      <form method="post" action="{{ url_for('approve_recruiter', user_id=p.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sm btn-accent">Approve</button>
+      </form>
+      <form method="post" action="{{ url_for('remove_recruiter', user_id=p.id) }}" data-confirm="Decline {{ p.name }}? Their account will be deleted.">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sm btn-outline-danger">Decline</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
 <div class="row g-3">
   <div class="col-lg-5">
     <div class="panel h-100">
-      {{ head('key', 'Company code', 'Lets a recruiter join') }}
+      {{ head('key', 'Company code', 'Keeps strangers out') }}
       <p class="join-code">{{ company.join_code|code }}</p>
-      <p class="muted">Give this only to people who recruit for you. They need it to create a recruiter account.</p>
+      <p class="muted">Give this only to people who recruit for you. They need it to create a recruiter account, and you approve each one. That is how applicants' resumes stay private.</p>
       <form method="post" action="{{ url_for('change_code') }}" data-confirm="Make a new code? The old one will stop working.">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="btn btn-line">Make a new code</button>

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ subject }}{% endblock %}
+{% from "_logo.html" import logo %}
+{% block content %}
+<p class="mb-2"><a href="{{ url_for('inbox') }}">&larr; Inbox</a></p>
+<h1 class="mail-title">{{ subject }}</h1>
+<div class="mail-list mb-3">
+  {% for m in lines %}
+  {% set own = m.sender == 'applicant' %}
+  <article class="mail-item">
+    <header>
+      {{ logo(g.user.name if own else thread.company) }}
+      <div class="flex-grow-1"><strong>{{ g.user.name if own else thread.company }}</strong><br>
+        <small class="muted">to {{ thread.company if own else 'me' }}</small></div>
+      <time class="mail-date" datetime="{{ m.created_at }}">{{ m.created_at|mail_date(true) }}</time>
+    </header>
+    <p class="preserve mail-body">{{ m.body }}</p>
+  </article>
+  {% endfor %}
+</div>
+<form method="post" action="{{ url_for('reply', thread_id=thread.id) }}" class="panel">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label class="form-label" for="body">Reply to {{ thread.company }}</label>
+  <textarea class="form-control mb-3" id="body" name="body" rows="4" maxlength="{{ limit }}" required></textarea>
+  <button class="btn btn-accent">Send</button>
+</form>
+{% endblock %}

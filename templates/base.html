@@ -28,6 +28,8 @@
           {% elif g.user %}
           <li class="nav-item"><a class="nav-link {{ 'active' if here == 'me' }}" href="{{ url_for('me') }}">{{ icon('user') }} My profile</a></li>
           <li class="nav-item"><a class="nav-link {{ 'active' if here in ['companies', 'company'] }}" href="{{ url_for('companies') }}">{{ icon('building') }} Companies</a></li>
+          {% set fresh = unread_messages() %}
+          <li class="nav-item"><a class="nav-link {{ 'active' if here in ['inbox', 'thread'] }}" href="{{ url_for('inbox') }}">{{ icon('send') }} Messages{% if fresh %} <span class="chip mb-0">{{ fresh }}</span>{% endif %}</a></li>
           {% else %}
           <li class="nav-item"><a class="nav-link {{ 'active' if here == 'login' }}" href="{{ url_for('login') }}">{{ icon('user') }} Sign in</a></li>
           {% endif %}
@@ -53,7 +55,17 @@
 
   {% include "_help.html" %}
   <main class="container py-4">
-    {% if g.user and g.user.role == 'recruiter' %}<p class="muted small mb-2">Hiring for <strong>{{ g.user.company }}</strong></p>{% endif %}
+    {% set choices = demo_choices() %}
+    {% if choices %}
+    <form method="post" action="{{ url_for('demo_login', role=g.user.role) }}" class="demo-switch">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="muted small" for="switch-company">{{ 'Hiring for' if g.user.role == 'recruiter' else 'Demo company' }}</label>
+      <select class="form-select form-select-sm" id="switch-company" name="company_id">
+        {% for c in choices %}<option value="{{ c.id }}" {{ 'selected' if c.id == g.user.company_id }}>{{ c.name }} ({{ c.sector }})</option>{% endfor %}
+      </select>
+      <button class="btn btn-sm btn-line">Switch</button>
+    </form>
+    {% elif g.user and g.user.role == 'recruiter' %}<p class="muted small mb-2">Hiring for <strong>{{ g.user.company }}</strong></p>{% endif %}
     {% for category, message in get_flashed_messages(with_categories=true) %}
       <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
         {{ message }}

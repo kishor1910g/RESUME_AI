@@ -118,3 +118,96 @@ class CompanyTests(AppTest):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ApprovalTests(AppTest):
+    def test_new_recruiter_waits_for_company_approval(self):
+        boss = self.new_client("company", "boss@example.com", company_id="2")
+        db = __import__("sqlite3").connect(self.db_path)
+        db.execute("UPDATE companies SET join_code = 'ABCD2345' WHERE id = 2")
+        db.commit(); db.close()
+        fresh = self.app.test_client()
+        self.refresh_token(fresh)
+        fresh.post("/register/recruiter", data={
+            "csrf_token": "test-token", "name": "New Hire",
+            "email": "new@example.com", "password": "long-password",
+            "company_code": "ABCD2345"})
+        self.refresh_token(fresh)
+        self.assertEqual(self.rows(
+            "SELECT approved FROM users WHERE email='new@example.com'"), [(0,)])
+        page = fresh.get("/jobs")
+        self.assertIn(b"Waiting for approval", page.data)
+        self.assertEqual(fresh.get("/").status_code, 200)
+        self.assertIn(b"Waiting for approval", fresh.get("/").data)
+        self.assertIn(b"New Hire", boss.get("/company").data)
+        uid = self.rows("SELECT id FROM users WHERE email='new@example.com'")[0][0]
+        boss.post(f"/company/recruiters/{uid}/approve",
+                  data={"csrf_token": "test-token"})
+        self.assertEqual(self.rows(
+            "SELECT approved FROM users WHERE id=%d" % uid), [(1,)])
+        self.assertNotIn(b"Waiting for approval", fresh.get("/jobs").data)
+
+    def test_other_company_cannot_approve(self):
+        self.new_client("company", "boss@example.com", company_id="2")
+        other = self.new_client("company", "other@example.com", company_id="3")
+        db = __import__("sqlite3").connect(self.db_path)
+        db.execute("INSERT INTO users (email,name,password_hash,role,company_id,approved)"
+                   " VALUES ('x@e.com','X','h','recruiter',2,0)")
+        db.commit(); db.close()
+        uid = self.rows("SELECT id FROM users WHERE email='x@e.com'")[0][0]
+        r = other.post(f"/company/recruiters/{uid}/approve",
+                       data={"csrf_token": "test-token"})
+        self.assertEqual(r.status_code, 404)
+
+    def test_apply_limit_and_signup_limit(self):
+        self.app.config["APPLY_LIMIT"] = 2
+        boss = self.new_client("company", "boss@example.com", company_id="2")
+        for i in range(3):
+            boss.post("/company/vacancies", data={
+                "csrf_token": "test-token", "title": f"Job {i} dev",
+                "description": "Build and maintain services in Python.",
+                "required_skills": "Python", "min_experience": "0",
+                "positions": "1"})
+        a = self.new_client("applicant", "a@example.com")
+        a.post("/me/resume", data={"csrf_token": "test-token", "resume": (
+            io.BytesIO(docx_bytes(STRONG)), "me.docx")})
+        for j in (1, 2, 3):
+            a.post(f"/apply/{j}", data={"csrf_token": "test-token"})
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM applications"), [(2,)])
+        self.app.config["SIGNUP_LIMIT"] = 1
+        c = self.app.test_client(); self.refresh_token(c)
+        c.post("/register/applicant", data={"csrf_token": "test-token",
+               "name": "P One", "email": "p1@example.com", "password": "long-password"})
+        c2 = self.app.test_client(); self.refresh_token(c2)
+        r = c2.post("/register/applicant", data={"csrf_token": "test-token",
+               "name": "P Two", "email": "p2@example.com", "password": "long-password"})
+        self.assertEqual(r.status_code, 429)
+
+
+class ShortlistMailTests(AppTest):
+    def test_shortlist_sends_one_message(self):
+        boss = self.new_client("company", "boss@example.com", company_id="2")
+        boss.post("/company/vacancies", data={
+            "csrf_token": "test-token", "title": "Backend Developer",
+            "description": "Build and maintain services in Python.",
+            "required_skills": "Python, SQL", "min_experience": "0",
+            "positions": "1"})
+        a = self.new_client("applicant", "a@example.com")
+        a.post("/me/resume", data={"csrf_token": "test-token", "resume": (
+            io.BytesIO(docx_bytes(STRONG)), "me.docx")})
+        a.post("/apply/1", data={"csrf_token": "test-token"})
+        ev = self.rows("SELECT id FROM evaluations")[0][0]
+        rec = self.new_client("recruiter", "r2@example.com", company_id="2")
+        def save(status):
+            return rec.post(f"/candidates/{ev}", data={
+                "csrf_token": "test-token", "review_status": status,
+                "notes": ""})
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM messages"), [(0,)])
+        save("On hold")
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM messages"), [(0,)])
+        save("Shortlisted")
+        save("Shortlisted")
+        self.assertEqual(self.rows("SELECT to_email FROM messages"),
+                         [("a@example.com",)])
+        page = a.get(f"/messages/{ev}")
+        self.assertIn(b"selected you for an interview", page.data)

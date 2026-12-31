@@ -45,6 +45,7 @@ class AppTest(unittest.TestCase):
             "UPLOAD_FOLDER": self.uploads,
             "REPORT_FOLDER": os.path.join(self.folder.name, "reports"),
             "SEED_JOBS": self.seed_jobs, "SITE_CODE": "invite-123",
+            "SIGNUP_LIMIT": 1000, "APPLY_LIMIT": 1000,
             "MATCHER": SemanticMatcher(use_model=False)})
         self.client = self.app.test_client()
         with self.client.session_transaction() as session:
@@ -76,6 +77,11 @@ class AppTest(unittest.TestCase):
         client.post(f"/register/{role}", data={
             "csrf_token": "test-token", "name": "Test Person", "email": email,
             "password": "long-password", **extra})
+        if role == "recruiter":  # the company would approve them; skip that here
+            db = sqlite3.connect(self.db_path)
+            db.execute("UPDATE users SET approved = 1 WHERE email = ?", (email,))
+            db.commit()
+            db.close()
         self.refresh_token(client)
         return client
 

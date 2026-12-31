@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Waiting for approval{% endblock %}
+{% block content %}
+<div class="panel" style="max-width: 640px; margin: 2rem auto;">
+  <h1 class="mb-2">Waiting for approval</h1>
+  <p>Your recruiter account for <strong>{{ g.user.company }}</strong> is created, but nobody at the company has approved it yet.</p>
+  <p class="muted">The company account will see your name on its Company page and can approve you there. You can sign in again later. Until then, you cannot see any applicants or vacancies.</p>
+  <form method="post" action="{{ url_for('logout') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-line">Sign out</button>
+  </form>
+</div>
+{% endblock %}

@@ -1,8 +1,9 @@
 """Fictional resumes used for the demo and for testing."""
-import io
-
-import docx
 import pymupdf
+
+import resume_builder
+
+NOTE = "Made-up resume for the RESUME_AI demo"
 
 JOB = {
     "title": "Sample: Junior Python Developer",
@@ -103,15 +104,83 @@ PEOPLE = [
 ]
 
 
-def resume_text(name, education, skills, experience, projects, achievements):
-    first = name.split()[0].lower()
-    text = (f"{name}\n{first}@example.com | +91 90000 00000\n\n"
-            f"SUMMARY\nFictional sample resume for testing.\n\n"
-            f"SKILLS\n{skills}\n\nEDUCATION\n{education}\n\n"
-            f"EXPERIENCE\n{experience}\n\nPROJECTS\n{projects}\n")
-    if achievements:
-        text += f"\nACHIEVEMENTS\n{achievements}\n"
-    return text
+# More made-up people, so the demo companies outside IT have a real ranking too.
+MORE_PEOPLE = [
+    ("Meera Joseph", "B.Sc Nursing, 2021",
+     "Nursing, Patient Care, Emergency Care, First Aid, Communication, Teamwork",
+     "Staff Nurse, Example Hospital, Jan 2022 - Present\nCared for patients in a 30-bed ward.",
+     "Hand Hygiene Drive: reminder charts for the ward.", "Certified in basic life support."),
+    ("Anitha Selvam", "Diploma in Nursing, 2024", "Nursing, Teamwork, Communication",
+     "Nursing Intern, Mock Clinic, Jan 2025 - Jun 2025\nHelped with daily rounds.",
+     "Health Camp: helped at a free check-up camp.", ""),
+    ("Joel Thomas", "B.Sc Medical Laboratory Technology, 2022",
+     "Phlebotomy, Sample Testing, Quality Control, Microbiology, Communication",
+     "Lab Technician, Sample Diagnostics, 2022 - Present\nTested blood samples each day.",
+     "Sample Tracker: labels that cut mix-ups by 20%.", "Certified in phlebotomy."),
+    ("Divya Raman", "DMLT, 2025", "Sample Testing, Teamwork", "Fresher",
+     "Lab Notes: short guide to sample storage.", ""),
+    ("Sanjay Patil", "M.Pharm, 2022",
+     "Pharmacology, Dispensing, Inventory Management, Quality Control, Communication",
+     "Pharmacist, Example Medicals, 2022 - Present\nChecked prescriptions and stock.",
+     "Medicine Guide: easy leaflets for patients.", "Certified in clinical pharmacy."),
+    ("Ritu Malhotra", "M.Com, 2022", "Accounting, Tally, GST, Excel, Taxation, Communication",
+     "Accounts Executive, Example Finance, 2022 - Present\nFiled GST returns and closed monthly accounts.",
+     "Cash Flow Sheet: monthly report in Excel.", "Certified in Tally."),
+    ("Ajay Kulkarni", "B.Com, 2025", "Accounting, Excel, Communication", "Fresher",
+     "Budget Planner: Excel sheet for a college event.", ""),
+    ("Neha Saxena", "MBA Marketing, 2023",
+     "Sales, Marketing, Communication, Customer Service, Market Research",
+     "Sales Executive, Sample Brands, 2023 - Present\nIncreased branch sales by 18%.",
+     "Loyalty Plan: offers for returning customers.", "Won a best performer award."),
+    ("Farhan Ali", "B.Sc Mathematics, 2024", "SQL, Excel, Data Analysis, Python",
+     "Data Analyst Intern, Mock Data, Jan 2025 - Jul 2025\nCleaned data and built Excel reports.",
+     "Bus Delay Study: data analysis with SQL.", "Certified in SQL."),
+    ("Vignesh Kumar", "B.E Mechanical Engineering, 2022",
+     "AutoCAD, SolidWorks, Quality Control, Manufacturing, Teamwork",
+     "Design Engineer, Example Auto Parts, 2022 - Present\nDesigned truck brackets in SolidWorks.",
+     "Suspension Model: SolidWorks design for a small vehicle.", "Won a design competition."),
+    ("Pooja Nambiar", "Diploma in Mechanical Engineering, 2024", "AutoCAD, Quality Control",
+     "Trainee, Sample Works, Jan 2025 - Jun 2025\nUpdated drawings in AutoCAD.",
+     "Tool Rack: AutoCAD drawing for a workshop.", ""),
+    ("Suresh Babu", "MBA Supply Chain, 2022",
+     "Supply Chain, Inventory Management, Excel, Logistics, Leadership",
+     "Supply Chain Executive, Mock Movers, 2022 - Present\nReduced late deliveries by 12%.",
+     "Route Plan: Excel planner for delivery vans.", ""),
+    ("Nandini Rao", "B.E Electronics and Communication, 2023",
+     "C, Embedded C, Arduino, ESP32, Python, IoT, PCB Design",
+     "Embedded Engineer, Example Controls, 2023 - Present\nWrote ESP32 firmware for sensor boards.",
+     "Smart Meter: ESP32 energy meter with a display.", "Published a paper on IoT meters."),
+    ("Arvind Swamy", "B.Tech Information Technology, 2023",
+     "HTML, CSS, JavaScript, React, Bootstrap, Git",
+     "Frontend Developer, Mock Shop, 2023 - Present\nBuilt shopping pages in React.",
+     "Cart Demo: React shopping cart.", "Open source contributor."),
+]
+
+
+def resume_data(name, education, skills, experience, projects, achievements):
+    """The same made-up person as filled-in resume builder details."""
+    degree, _, year = education.rpartition(", ")
+    words = skills.split(", ")
+    data = {
+        "name": name, "email": f"{name.split()[0].lower()}@example.com",
+        "phone": "+91 90000 00000", "skills": skills,
+        "summary": (f"{degree} graduate with working knowledge of {words[0]} and "
+                    f"{words[1]}. Looking for a role to use these skills and keep learning."),
+        "education": [{"degree": degree, "school": "Example College", "year": year}],
+        "achievements": "\n".join(line for line in achievements.splitlines()
+                                  if not line.startswith("Certified")),
+        "certifications": "\n".join(line for line in achievements.splitlines()
+                                    if line.startswith("Certified")),
+        "design": "classic",
+    }
+    job, _, details = experience.partition("\n")
+    if ", " in job:
+        role, org, period = job.split(", ", 2)
+        data["experience"] = [{"role": role, "org": org, "period": period,
+                               "details": details}]
+    title, _, about = projects.partition(": ")
+    data["projects"] = [{"title": title, "details": about[:1].upper() + about[1:]}]
+    return data
 
 
 def pdf_bytes(text):
@@ -124,20 +193,11 @@ def pdf_bytes(text):
     return data
 
 
-def docx_bytes(text):
-    buffer = io.BytesIO()
-    document = docx.Document()
-    for line in text.splitlines():
-        document.add_paragraph(line)
-    document.save(buffer)
-    return buffer.getvalue()
-
-
 def files():
     """Yield (file name, content) for every sample resume."""
     for number, person in enumerate(PEOPLE):
-        stem = person[0].replace(" ", "_")
+        stem, data = person[0].replace(" ", "_"), resume_data(*person)
         if number % 2:
-            yield stem + ".docx", docx_bytes(resume_text(*person))
+            yield stem + ".docx", resume_builder.make_docx(data)
         else:
-            yield stem + ".pdf", pdf_bytes(resume_text(*person))
+            yield stem + ".pdf", resume_builder.make_pdf(data, NOTE)

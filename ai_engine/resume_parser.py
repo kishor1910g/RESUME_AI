@@ -25,12 +25,66 @@ def _read_pdf(path):
                 raise ParseError("The PDF is password protected.")
             if document.page_count > MAX_PAGES:
                 raise ParseError(f"The PDF has more than {MAX_PAGES} pages.")
-            return "\n".join(page.get_text("text", sort=True)
-                             for page in document)
+            return "\n".join(_page_text(page) for page in document)
     except ParseError:
         raise
     except Exception as error:
         raise ParseError("The PDF is damaged or not a real PDF.") from error
+
+
+def _columns(page):
+    """Find a two-column page.  Returns (x of the gap, y where the columns
+    begin) or None.  Both sides must have a known section heading, so dates
+    at the right edge or a table are not mistaken for a column."""
+    lines = [(line["bbox"], "".join(s["text"] for s in line["spans"]))
+             for block in page.get_text("dict")["blocks"] if block["type"] == 0
+             for line in block["lines"]]
+    lines = [(box, text) for box, text in lines if text.strip()]
+    heads = [box for box, text in lines if _title(text) in _HEADING]
+    if len(heads) < 2:
+        return None
+    floor = page.rect.height * 0.9  # a footer may run across the page
+    best, spots = None, []
+    for x in range(int(min(b[0] for b in heads)) + 40, int(max(b[0] for b in heads)) + 1, 2):
+        start = max((box[3] for box, _ in lines
+                     if box[0] < x - 1 and box[2] > x + 1 and box[1] < floor), default=0)
+        if not (any(b[0] < x and b[1] >= start - 2 for b in heads)
+                and any(b[0] >= x and b[1] >= start - 2 for b in heads)):
+            continue
+        if best is None or start < best - 0.5:
+            best, spots = start, []
+        if start <= best + 0.5:
+            spots.append(x)
+    return (spots[len(spots) // 2], best) if spots else None
+
+
+def _page_text(page):
+    """The words of a page, one column after the other."""
+    found = _columns(page)
+    if found is None:
+        return page.get_text("text", sort=True)
+    x, y = found
+    wide, high = page.rect.width, page.rect.height
+
+    def read(*box):
+        return page.get_text("text", sort=True, clip=pymupdf.Rect(*box))
+
+    def largest(left, right):
+        sizes = [s["size"] for b in page.get_text(
+                     "dict", clip=pymupdf.Rect(left, y, right, high))["blocks"]
+                 if b["type"] == 0 for line in b["lines"] for s in line["spans"]
+                 if s["text"].strip()]
+        return max(sizes, default=0)
+
+    top = read(0, 0, wide, y) if y else ""
+    sides = [(0, x), (x, wide)]
+    if not top.strip() and largest(*sides[1]) > largest(*sides[0]) + 1:
+        sides.reverse()  # the name is on the right, so read that side first
+    return "\n".join([top] + [read(a, y, b, high) for a, b in sides])
+
+
+def _title(line):
+    return " ".join(line.split()).strip(":-–— ").lower()
 
 
 def _docx_lines(container, parent):
@@ -40,11 +94,18 @@ def _docx_lines(container, parent):
             yield Paragraph(child, parent).text
         elif child.tag.endswith("}tbl"):
             for row in Table(child, parent).rows:
-                seen = []
+                seen, cells = [], []
                 for cell in row.cells:
                     if cell._tc not in seen:
                         seen.append(cell._tc)
-                        yield from _docx_lines(cell._tc, cell)
+                        cells.append(list(_docx_lines(cell._tc, cell)))
+                # Columns made with a table: read the side with the name first.
+                if (len(cells) == 2 and min(map(len, cells)) > 3
+                        and find_name("\n".join(cells[1]))
+                        and not find_name("\n".join(cells[0]))):
+                    cells.reverse()
+                for lines in cells:
+                    yield from lines
 
 
 def _read_docx(path):
@@ -118,23 +179,27 @@ def find_name(text):
 # ---- Sections ----
 HEADINGS = {
     "skills": ["skills", "technical skills", "key skills", "core skills",
-               "skill set", "technologies"],
+               "skill set", "technologies", "skills and tools"],
     "education": ["education", "academic background", "academics",
                   "educational qualification", "educational qualifications",
                   "qualifications"],
     "experience": ["experience", "work experience", "professional experience",
                    "employment history", "work history", "internship",
-                   "internships"],
+                   "internships", "internship / experience",
+                   "internship/experience"],
     "projects": ["projects", "academic projects", "personal projects",
                  "key projects"],
     "certifications": ["certifications", "certification", "certificates",
                        "courses", "licenses and certifications"],
     "achievements": ["achievements", "awards", "awards and achievements",
                      "accomplishments", "honors", "honours",
-                     "positions of responsibility", "extracurricular activities"],
+                     "positions of responsibility", "extracurricular activities",
+                     "achievements & activities", "achievements and activities",
+                     "awards & achievements"],
     "personal": ["personal details", "personal information",
                  "personal profile"],
-    "other": ["summary", "objective", "career objective", "profile",
+    "other": ["summary", "professional summary", "profile summary",
+              "about me", "about", "reference", "additional details", "objective", "career objective", "profile",
               "languages", "languages known", "hobbies",
               "interests", "declaration", "references", "contact",
               "activities"],
@@ -145,7 +210,7 @@ _HEADING = {title: key for key, titles in HEADINGS.items() for title in titles}
 def split_sections(text):
     sections, current = {}, "header"
     for line in text.splitlines():
-        title = line.strip().strip(":-–— ").lower()
+        title = _title(line)
         if title in _HEADING:
             current = _HEADING[title]
             continue
@@ -224,7 +289,7 @@ def scoring_text(text, name):
     """Remove contact and personal details before any matching is done."""
     lines, skipping = [], False
     for line in text.splitlines():
-        title = line.strip().strip(":-–— ").lower()
+        title = _title(line)
         if title in _HEADING:
             skipping = _HEADING[title] == "personal"
         if skipping or PERSONAL_LINE.match(line):

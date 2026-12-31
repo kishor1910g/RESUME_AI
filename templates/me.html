@@ -4,6 +4,8 @@
 {% block content %}
 <h1>Hello, {{ g.user.name }}</h1>
 <p class="muted">One resume works for every company.</p>
+{% set fresh = unread_messages() %}
+{% if fresh %}<div class="alert alert-success">You have {{ fresh }} new {{ 'message' if fresh == 1 else 'messages' }} from companies. <a href="{{ url_for('inbox') }}">Open messages</a></div>{% endif %}
 <div class="row g-3 mb-3">
   <div class="col-lg-6"><div class="panel h-100">
     {{ head('file', 'Your resume', 'Step 1: add it once') }}
@@ -52,7 +54,7 @@
   <div class="activity align-items-center">
     <span><a href="{{ url_for('company', company_id=a.company_id) }}">{{ a.company }}</a> · {{ a.title }} <small class="muted">{{ a.created_at[:10] }}</small></span>
     <span class="d-flex gap-2 align-items-center">
-      <span class="chip chip-alt mb-0">{{ 'Sent' if a.review_status in [none, 'New'] else a.review_status }}</span>
+      <span class="chip chip-alt mb-0">{{ 'Sent' if a.review_status in [none, 'New'] else a.review_status|status_name }}</span>
       <form method="post" action="{{ url_for('withdraw', application_id=a.id) }}" data-confirm="Withdraw this application?">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="btn btn-sm btn-outline-danger">Withdraw</button>

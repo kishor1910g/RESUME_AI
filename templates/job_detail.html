@@ -34,6 +34,8 @@
       <p>{% for key in job.wanted_achievements.split(',') if key %}<span class="chip chip-award">{{ key|achievement }}</span>{% else %}<span class="muted">None</span>{% endfor %}</p>
       <h2>Education</h2>
       <p>{{ job.education or 'Not specified' }}</p>
+      <h2>Salary</h2>
+      <p>{{ job.salary or 'Not shared' }}</p>
       <small class="muted">Created {{ job.created_at }} · Updated {{ job.updated_at }}</small>
     </div>
   </div>

@@ -7,6 +7,7 @@ from flask import (abort, current_app, flash, g, redirect, render_template,
                    request, url_for)
 
 import companies
+import company_facts
 import services
 from database import get_db, log_activity
 from job_form import JOB_FIELDS, validate_job
@@ -89,12 +90,17 @@ def register(app, get_job_or_404):
                              (g.user["company_id"],)).fetchone()
         people = db.execute(
             """SELECT id, name, email, created_at FROM users
-               WHERE role = 'recruiter' AND company_id = ? ORDER BY name""",
-            (company["id"],)).fetchall()
+               WHERE role = 'recruiter' AND company_id = ? AND approved = 1
+               ORDER BY name""", (company["id"],)).fetchall()
+        waiting = db.execute(
+            """SELECT id, name, email, created_at FROM users
+               WHERE role = 'recruiter' AND company_id = ? AND approved = 0
+               ORDER BY created_at""", (company["id"],)).fetchall()
         jobs = vacancy_list(db, company["id"])
         open_jobs = [j for j in jobs if not j["closed"]]
         return render_template(
-            "team.html", company=company, people=people, jobs=open_jobs,
+            "team.html", company=company, people=people, waiting=waiting,
+            jobs=open_jobs,
             positions=sum(j["positions"] for j in open_jobs),
             applications=sum(j["applicants"] for j in jobs),
             most=max([j["applicants"] for j in open_jobs] + [1]))
@@ -182,7 +188,8 @@ def register(app, get_job_or_404):
         """What officials want applicants to know about their company."""
         db = get_db()
         limits = {"description": 600, "founded": 4, "employees": 40,
-                  "growth": 1500}
+                  "growth": 1500, "website": 120, "locations": 300,
+                  "hiring": 800}
         errors = []
         if request.method == "POST":
             data = {name: request.form.get(name, "").strip()
@@ -194,10 +201,17 @@ def register(app, get_job_or_404):
             if data["founded"] and not re.fullmatch(r"(18|19|20)\d\d",
                                                     data["founded"]):
                 errors.append("Founded must be a year, such as 2005.")
+            if data["website"]:
+                if "://" not in data["website"]:
+                    data["website"] = "https://" + data["website"]
+                if not re.fullmatch(r"https?://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+"
+                                    r"(/[^\s<>\"']*)?", data["website"]):
+                    errors.append("Website must look like www.example.com.")
             if not errors:
                 db.execute(
-                    "UPDATE companies SET description = ?, founded = ?, "
-                    "employees = ?, growth = ? WHERE id = ?",
+                    f"UPDATE companies SET "
+                    f"{', '.join(name + ' = ?' for name in limits)} "
+                    "WHERE id = ?",
                     [data[n] for n in limits] + [g.user["company_id"]])
                 log_activity(db, "Company profile updated",
                              g.user["company_id"])
@@ -209,6 +223,8 @@ def register(app, get_job_or_404):
             data = db.execute("SELECT * FROM companies WHERE id = ?",
                               (g.user["company_id"],)).fetchone()
         return render_template("company_profile.html", data=data,
+                               known=company_facts.FACTS.get(
+                                   g.user["company"], {}),
                                errors=errors)
 
     @app.route("/company/new-code", methods=["POST"])
@@ -218,6 +234,20 @@ def register(app, get_job_or_404):
         log_activity(db, "The company code was changed.", g.user["company_id"])
         db.commit()
         flash("New code ready. The old code no longer works.", "success")
+        return redirect(url_for("team"))
+
+    @app.route("/company/recruiters/<int:user_id>/approve", methods=["POST"])
+    def approve_recruiter(user_id):
+        db = get_db()
+        done = db.execute(
+            """UPDATE users SET approved = 1 WHERE id = ? AND role = 'recruiter'
+               AND company_id = ? AND approved = 0""",
+            (user_id, g.user["company_id"]))
+        if not done.rowcount:
+            abort(404)
+        log_activity(db, "A recruiter was approved.", g.user["company_id"])
+        db.commit()
+        flash("Recruiter approved. They can sign in and work now.", "success")
         return redirect(url_for("team"))
 
     @app.route("/company/recruiters/<int:user_id>/remove", methods=["POST"])

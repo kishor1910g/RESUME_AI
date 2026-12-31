@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ c.name }}{% endblock %}
 {% from "_gaps.html" import plan with context %}
+{% from "_chat.html" import chat %}
 {% block content %}
 {% set company_view = g.user.role == 'company' %}
 <p class="mb-1"><a href="{{ url_for('company_applicants' if company_view else 'results', job_id=job.id) }}">&larr; {{ 'Applicants' if company_view else 'Results' }} for {{ job.title }}</a></p>
@@ -23,6 +24,20 @@
   </div>
 </div>
 
+{% if not company_view %}
+<div class="panel mb-3 d-flex flex-wrap gap-2 align-items-center">
+  {% if c.review_status == 'Shortlisted' %}
+  <span class="chip chip-award mb-0">Selected for interview</span>
+  {% else %}
+  <form method="post" action="{{ url_for('select_candidate', evaluation_id=c.id) }}" data-confirm="Select this person? They get an interview message in their inbox.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-accent">{{ icon('check') }} Select for interview</button>
+  </form>
+  {% endif %}
+  {% if can_message %}<a class="btn btn-line" href="#messages">{{ icon('send') }} Message</a>
+  {% else %}<span class="muted small">No account here, so contact this person yourself.</span>{% endif %}
+</div>
+{% endif %}
 <div class="panel mb-3">
   {{ head('chart', 'Why this score', 'Points earned out of the points on offer') }}
   {% for p in why %}
@@ -119,12 +134,29 @@
 </div>
 {% endif %}
 {% if not company_view %}
+{% if can_message or lines %}
+<div class="panel mb-3" id="messages">
+  {{ head('send', 'Messages', 'What you and this applicant wrote') }}
+  {% if session.blind %}
+  <p class="muted mb-0">Messages can show a name. Turn off Hide names to read or write them.</p>
+  {% else %}
+  {% if lines %}{{ chat(lines, 'company', c.name) }}{% else %}<p class="muted">No messages yet.</p>{% endif %}
+  {% if can_message %}
+  <form method="post" action="{{ url_for('message_candidate', evaluation_id=c.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="form-label" for="body">Write to {{ c.name }}</label>
+    <textarea class="form-control mb-3" id="body" name="body" rows="3" maxlength="{{ limit }}" placeholder="Interview on 5 January at 10 am. Please bring your certificates." required></textarea>
+    <button class="btn btn-accent">Send message</button>
+  </form>
+  {% endif %}{% endif %}
+</div>
+{% endif %}
 <form method="post" class="panel mb-3">
   <h2>Your review</h2>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label class="form-label" for="review_status">Status</label>
   <select class="form-select mb-3" id="review_status" name="review_status">
-    {% for s in statuses %}<option {{ 'selected' if s == c.review_status }}>{{ s }}</option>{% endfor %}
+    {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == c.review_status }}>{{ s|status_name }}</option>{% endfor %}
   </select>
   <label class="form-label" for="notes">Notes</label>
   <textarea class="form-control mb-3" id="notes" name="notes" rows="3" maxlength="2000">{{ c.notes }}</textarea>
@@ -137,6 +169,6 @@
 </form>
 {% endif %}
 {% else %}
-<p class="muted">Recruiter status: <strong>{{ c.review_status }}</strong></p>
+<p class="muted">Recruiter status: <strong>{{ c.review_status|status_name }}</strong></p>
 {% endif %}
 {% endblock %}

@@ -88,6 +88,29 @@ CREATE TABLE IF NOT EXISTS resume_drafts (
     data_json TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS messages (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    evaluation_id INTEGER NOT NULL REFERENCES evaluations(id) ON DELETE CASCADE,
+    to_email      TEXT NOT NULL,
+    user_id       INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    kind          TEXT NOT NULL,
+    subject       TEXT NOT NULL,
+    body          TEXT NOT NULL,
+    delivered     INTEGER NOT NULL DEFAULT 0,
+    created_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    UNIQUE (evaluation_id, kind)
+);
+
+CREATE TABLE IF NOT EXISTS notes (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    evaluation_id INTEGER NOT NULL REFERENCES evaluations(id) ON DELETE CASCADE,
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    sender        TEXT NOT NULL,
+    body          TEXT NOT NULL,
+    seen          INTEGER NOT NULL DEFAULT 0,
+    created_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
 CREATE TABLE IF NOT EXISTS human_ranks (
     evaluation_id INTEGER NOT NULL REFERENCES evaluations(id) ON DELETE CASCADE,
     judge         TEXT NOT NULL,
@@ -129,6 +152,14 @@ NEW_COLUMNS = [
     ("companies", "growth", "TEXT NOT NULL DEFAULT ''"),
     ("jobs", "positions", "INTEGER NOT NULL DEFAULT 1"),
     ("jobs", "closed", "INTEGER NOT NULL DEFAULT 0"),
+    ("companies", "website", "TEXT NOT NULL DEFAULT ''"),
+    ("companies", "locations", "TEXT NOT NULL DEFAULT ''"),
+    ("companies", "hiring", "TEXT NOT NULL DEFAULT ''"),
+    ("jobs", "salary", "TEXT NOT NULL DEFAULT ''"),
+    ("messages", "seen", "INTEGER NOT NULL DEFAULT 0"),
+    # 1 = may use the site.  New recruiters start at 0 until their company
+    # approves them.  Accounts made before this step stay approved.
+    ("users", "approved", "INTEGER NOT NULL DEFAULT 1"),
 ]
 
 

@@ -11,6 +11,7 @@ from werkzeug.datastructures import FileStorage
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import company_accounts
+import company_facts
 import company_info
 import json
 
@@ -18,13 +19,15 @@ import learning
 import resume_builder
 import sample_data
 import services
-from ai_engine.ranking_engine import match_skills
+from ai_engine.ranking_engine import evaluate, match_skills
 from ai_engine.resume_parser import EMAIL, scoring_text
 from database import get_db, log_activity
+from insights import breakdown, resume_tips
 
 # Who may open what.  Anything not listed here is for recruiters only, and
 # a recruiter can open only their own company's jobs and candidates.
-COMPANY = {"team", "change_code", "remove_recruiter", "vacancies",
+COMPANY = {"team", "change_code", "remove_recruiter", "approve_recruiter",
+           "vacancies",
            "edit_vacancy", "close_vacancy", "company_applicants",
            "company_profile"}
 # A company may also read these, but only for people who applied to it.
@@ -33,7 +36,8 @@ PUBLIC = {"static", "dashboard", "login", "register", "demo_login",
           "how_it_works"}
 SIGNED_IN = {"logout"}
 APPLICANT = {"build_resume", "me", "my_resume", "remove_resume", "consent", "companies",
-             "company", "apply", "withdraw", "interest"}
+             "company", "apply", "withdraw", "interest", "inbox", "thread", "resume_check",
+             "reply"}
 
 
 # Ready-made accounts for showing the project.  They work only on the
@@ -42,6 +46,11 @@ DEMO_EMAILS = {role: f"demo.{role}@example.com"
                for role in ("applicant", "recruiter", "company")}
 DEMO_PASSWORD = "demo1234"
 DEMO_CODE = "DEMO2026"
+# One company from each of several fields, for showing different rankings.
+DEMO_COMPANIES = ["Zoho", "Apollo Hospitals", "HDFC Bank", "Ashok Leyland",
+                  "Siemens", "Flipkart"]
+EVERYDAY_SKILLS = {"Communication", "Teamwork", "Excel", "Leadership",
+                   "Customer Service"}
 DEMO_APPLICANT = "Kishore G"
 # Company officials need this to register a company (local demo only; set
 # RESUME_AI_SITE_CODE to choose another).
@@ -57,12 +66,25 @@ def sign_in(user_id):
     session["user_id"] = user_id
 
 
-def add_user(db, email, name, password, role, company_id=None, consent=0):
+def add_user(db, email, name, password, role, company_id=None, consent=0,
+             approved=1):
     return db.execute(
         """INSERT INTO users (email, name, password_hash, role, company_id,
-               consent) VALUES (?, ?, ?, ?, ?, ?)""",
+               consent, approved) VALUES (?, ?, ?, ?, ?, ?, ?)""",
         (email, name, generate_password_hash(password), role, company_id,
-         consent)).lastrowid
+         consent, approved)).lastrowid
+
+
+def too_many(log, key, limit, seconds):
+    """True when `key` has done this `limit` times in the last `seconds`.
+    Otherwise it counts this try.  `log` is a dict kept in memory."""
+    now = time.monotonic()
+    recent = [t for t in log.get(key, []) if now - t < seconds]
+    if len(recent) >= limit:
+        log[key] = recent
+        return True
+    log[key] = recent + [now]
+    return False
 
 
 def set_resume(db, user, resume):
@@ -94,14 +116,15 @@ def set_resume(db, user, resume):
 
 def demo_resume(db, user_id):
     """Give the demo applicant a made-up resume."""
-    text = sample_data.resume_text(
+    data = sample_data.resume_data(
         DEMO_APPLICANT, "B.Tech Computer Science, 2025",
         "Python, SQL, Git, HTML, CSS, JavaScript",
-        "Software Intern, Example Works, Jan 2025 - Jun 2025",
+        "Software Intern, Example Works, Jan 2025 - Jun 2025\n"
+        "Wrote small Python tools and SQL reports.",
         "Chat App: built in Python.", "Won a college hackathon.")
     upload = FileStorage(
-        io.BytesIO(sample_data.docx_bytes(text)),
-        filename=DEMO_APPLICANT.replace(" ", "_") + ".docx")
+        io.BytesIO(resume_builder.make_pdf(data, sample_data.NOTE)),
+        filename=DEMO_APPLICANT.replace(" ", "_") + ".pdf")
     resume, error = services.store_resume(
         db, upload, current_app.config["UPLOAD_FOLDER"])
     if not error:
@@ -110,8 +133,9 @@ def demo_resume(db, user_id):
         set_resume(db, user, resume)
 
 
-def demo_account(db, role):
-    """Create (once) the ready-made demo account for a role."""
+def demo_account(db, role, company_id=None):
+    """Create (once) the ready-made demo account for a role, and move it to
+    another demo company when one is chosen."""
     email = DEMO_EMAILS[role]
     user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
     if user is None:
@@ -128,14 +152,27 @@ def demo_account(db, role):
         if role == "recruiter" and user["name"] != "Demo Recruiter":
             db.execute("UPDATE users SET name = 'Demo Recruiter' WHERE id = ?",
                        (user_id,))
-        if role == "applicant" and user["name"] != DEMO_APPLICANT:
+        if role == "applicant":
             db.execute("UPDATE users SET name = ? WHERE id = ?",
                        (DEMO_APPLICANT, user_id))
-            demo_resume(db, user_id)
+            # The plain demo resume of an earlier version gets the new design.
+            # A resume that someone uploaded or built here is left alone.
+            if user["name"] != DEMO_APPLICANT or db.execute(
+                    "SELECT 1 FROM resumes WHERE id = ? AND original_name = ?",
+                    (user["resume_id"],
+                     DEMO_APPLICANT.replace(" ", "_") + ".docx")).fetchone():
+                demo_resume(db, user_id)
         if not check_password_hash(user["password_hash"], DEMO_PASSWORD):
             db.execute("UPDATE users SET password_hash = ? WHERE id = ?",
                        (generate_password_hash(DEMO_PASSWORD), user_id))
-    if role != "applicant":  # give the demo company its easy code
+    if company_id and role != "applicant":
+        db.execute("UPDATE users SET company_id = ? WHERE id = ?",
+                   (company_id, user_id))
+        if role == "company" and company_id != 1 and not db.execute(
+                "SELECT join_code FROM companies WHERE id = ?",
+                (company_id,)).fetchone()[0]:
+            company_accounts.new_code(db, company_id)
+    if role != "applicant":  # give the first demo company its easy code
         db.execute(
             """UPDATE companies SET join_code = ? WHERE id = 1
                AND join_code IS NULL AND NOT EXISTS (SELECT 1 FROM users
@@ -153,7 +190,7 @@ def sign_in_page():
     demo = None
     if is_this_computer():
         demo = {"email": DEMO_EMAILS[role], "password": DEMO_PASSWORD,
-                "code": None, "official": None}
+                "code": None, "official": None, "companies": []}
         db = get_db()
         taken = db.execute(
             """SELECT 1 FROM users WHERE role = 'company' AND company_id = 1
@@ -164,47 +201,70 @@ def sign_in_page():
                 "SELECT join_code FROM companies WHERE id = 1").fetchone()[0]
         if role == "company" and not current_app.config["SITE_CODE"]:
             demo["official"] = DEMO_OFFICIAL_CODE
+        if role != "applicant":
+            demo["companies"] = demo_companies(db)
     return render_template("login.html", role=role, demo=demo)
 
 
-def demo_applicants(db):
-    """Give the demo company some made-up people who have applied."""
-    jobs = db.execute("SELECT * FROM jobs WHERE company_id = 1 AND closed = 0 "
-                      "ORDER BY id DESC").fetchall()
+def demo_companies(db):
+    """The companies a demo recruiter or demo company can switch between."""
+    marks = ", ".join("?" * len(DEMO_COMPANIES))
+    rows = db.execute(f"SELECT id, name, sector FROM companies WHERE name IN ({marks})",
+                      DEMO_COMPANIES).fetchall()
+    return sorted(rows, key=lambda row: DEMO_COMPANIES.index(row["name"]))
+
+
+def demo_applicants(db, company_id):
+    """Give a demo company some made-up people who have applied."""
+    jobs = db.execute("SELECT * FROM jobs WHERE company_id = ? AND closed = 0 "
+                      "ORDER BY id DESC", (company_id,)).fetchall()
     if not jobs:
         return
-    for number, person in enumerate(sample_data.PEOPLE, 1):
+    filled = db.execute(
+        """SELECT 1 FROM applications a JOIN users u ON u.id = a.user_id
+           JOIN jobs j ON j.id = a.job_id
+           WHERE j.company_id = ? AND u.email LIKE '%@demo.example.com'""",
+        (company_id,)).fetchone()
+    people = sample_data.PEOPLE + sample_data.MORE_PEOPLE
+    for number, person in enumerate(people, 1):
         email = f"applicant{number}@demo.example.com"
-        if db.execute("SELECT 1 FROM users WHERE email = ?",
-                      (email,)).fetchone():
+        find = """SELECT u.*, r.original_name FROM users u
+                  LEFT JOIN resumes r ON r.id = u.resume_id WHERE u.email = ?"""
+        user = db.execute(find, (email,)).fetchone()
+        stem = person[0].replace(" ", "_") + "_demo"
+        # New people get a resume; the plain one of an earlier version is swapped.
+        if user is None or user["original_name"] == stem + ".docx":
+            upload = FileStorage(
+                io.BytesIO(resume_builder.make_pdf(
+                    sample_data.resume_data(*person), "Demo application")),
+                filename=stem + ".pdf")
+            resume, error = services.store_resume(
+                db, upload, current_app.config["UPLOAD_FOLDER"])
+            if error:
+                continue
+            if user is None:
+                add_user(db, email, person[0], secrets.token_hex(16), "applicant")
+                user = db.execute(find, (email,)).fetchone()
+            set_resume(db, user, resume)
+            user = db.execute(find, (email,)).fetchone()
+        if filled or user["resume_id"] is None:
             continue
-        text = sample_data.resume_text(*person) + "Demo application.\n"
-        upload = FileStorage(
-            io.BytesIO(sample_data.docx_bytes(text)),
-            filename=person[0].replace(" ", "_") + "_demo.docx")
-        resume, error = services.store_resume(
-            db, upload, current_app.config["UPLOAD_FOLDER"])
-        if error:
-            continue
-        user_id = add_user(db, email, person[0], secrets.token_hex(16),
-                           "applicant")
-        user = db.execute("SELECT * FROM users WHERE id = ?",
-                          (user_id,)).fetchone()
-        set_resume(db, user, resume)
-        resume = db.execute("SELECT r.* FROM resumes r JOIN users u "
-                            "ON u.resume_id = r.id WHERE u.id = ?",
-                            (user_id,)).fetchone()
+        resume = db.execute("SELECT * FROM resumes WHERE id = ?",
+                            (user["resume_id"],)).fetchone()
 
         def fit(job):
             required = services.split_job_skills(job)[0]
-            return len(match_skills(required, resume["raw_text"])[0]) / len(required)
+            matched = match_skills(required, resume["raw_text"])[0]
+            if not {m["skill"] for m in matched} - EVERYDAY_SKILLS:
+                return 0  # sharing only "Communication" is not a reason to apply
+            return len(matched) / len(required)
 
         # Each person applies to the two vacancies that suit them best.
         for job in sorted(jobs, key=fit, reverse=True)[:2]:
             if fit(job) == 0:
                 continue
             db.execute("INSERT OR IGNORE INTO applications (user_id, job_id) "
-                       "VALUES (?, ?)", (user_id, job["id"]))
+                       "VALUES (?, ?)", (user["id"], job["id"]))
             services.score_resume(db, job, resume,
                                   current_app.config["MATCHER"])
     db.commit()
@@ -216,6 +276,10 @@ def register(app, get_job_or_404):
     app.jinja_env.globals.update(
         about=company_info.ABOUT, initials=company_info.initials,
         badge_colour=company_info.colour,
+        demo_choices=lambda: (
+            demo_companies(get_db()) if g.get("user") and is_this_computer()
+            and g.user["role"] != "applicant"
+            and g.user["email"] in DEMO_EMAILS.values() else []),
         logo_file=lambda name: company_info.logo_file(app.static_folder, name))
 
     @app.before_request
@@ -226,6 +290,11 @@ def register(app, get_job_or_404):
                LEFT JOIN companies c ON c.id = u.company_id WHERE u.id = ?""",
             (user_id,)).fetchone() if user_id else None
         endpoint = request.endpoint
+        if (g.user is not None and g.user["role"] == "recruiter"
+                and not g.user["approved"]
+                and endpoint not in ("static", "logout", None)):
+            # Waiting for the company to approve this recruiter.
+            return render_template("pending.html")
         if endpoint is None or endpoint in PUBLIC:
             return None
         if g.user is None:
@@ -268,6 +337,7 @@ def register(app, get_job_or_404):
         return None
 
     failures = {}  # address -> times of recent wrong passwords
+    signups = {}   # address -> times of recent new accounts
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
@@ -294,8 +364,8 @@ def register(app, get_job_or_404):
                           f"{user['role'].capitalize()} tab.", "warning")
                     return sign_in_page()
                 failures.pop(request.remote_addr, None)
-                if demo == "company":
-                    demo_applicants(get_db())
+                if demo and user["company_id"]:
+                    demo_applicants(get_db(), user["company_id"])
                 sign_in(user["id"])
                 return redirect(url_for("dashboard"))
             failures[request.remote_addr] = recent + [now]
@@ -317,6 +387,16 @@ def register(app, get_job_or_404):
             DEMO_OFFICIAL_CODE if is_this_computer() else "")
         need_code = role == "company"
         errors, form = [], request.form
+        if request.method == "POST" and too_many(
+                signups, request.remote_addr,
+                current_app.config.get("SIGNUP_LIMIT", 10), 3600):
+            errors.append("Too many new accounts from this address. "
+                          "Try again in an hour.")
+            return render_template(
+                "register.html", role=role, errors=errors, need_code=need_code,
+                companies=(company_accounts.unclaimed(db)
+                           if role == "company" else []),
+                sectors=company_accounts.SECTORS), 429
         if request.method == "POST":
             name = " ".join(form.get("name", "").split())
             email = form.get("email", "").strip().lower()
@@ -359,13 +439,17 @@ def register(app, get_job_or_404):
                             "VALUES (?, ?, ?)", company_id[1:]).lastrowid
                     user_id = add_user(
                         db, email, name, password, role, company_id,
-                        1 if role == "applicant" and form.get("consent") else 0)
+                        1 if role == "applicant" and form.get("consent") else 0,
+                        approved=0 if role == "recruiter" else 1)
                     if role == "company":
                         company_accounts.new_code(db, company_id)
                 except sqlite3.IntegrityError:
                     db.rollback()
                     errors.append("That email is already registered. Sign in.")
                 else:
+                    if role == "recruiter":
+                        log_activity(db, f"{name} asked to join as a recruiter",
+                                     company_id)
                     db.commit()
                     sign_in(user_id)
                     return redirect(url_for("dashboard"))
@@ -379,9 +463,14 @@ def register(app, get_job_or_404):
         """Password-free demo accounts, only on the computer running the app."""
         if not is_this_computer():
             abort(403)
-        user_id = demo_account(get_db(), role)
-        if role == "company":
-            demo_applicants(get_db())
+        db = get_db()
+        wanted = request.form.get("company_id", type=int)
+        if wanted not in [c["id"] for c in demo_companies(db)]:
+            wanted = None  # stay with the company chosen last time
+        user_id = demo_account(db, role, wanted)
+        if role != "applicant":
+            demo_applicants(db, db.execute(
+                "SELECT company_id FROM users WHERE id = ?", (user_id,)).fetchone()[0])
         sign_in(user_id)
         return redirect(url_for("dashboard"))
 
@@ -423,14 +512,18 @@ def register(app, get_job_or_404):
         db = get_db()
         errors, data = [], None
         if request.method == "POST":
-            data, errors = resume_builder.read_form(request.form)
+            row = db.execute("SELECT data_json FROM resume_drafts WHERE user_id = ?",
+                             (g.user["id"],)).fetchone()
+            saved = json.loads(row[0]).get("photo", "") if row else ""
+            data, errors = resume_builder.read_form(
+                request.form, request.files.get("photo"), saved)
             db.execute("INSERT OR REPLACE INTO resume_drafts VALUES (?, ?)",
                        (g.user["id"], json.dumps(data)))
             db.commit()
             action = request.form.get("action")
             if not errors:
                 stem = re.sub(r"[^A-Za-z0-9]+", "_", data["name"]).strip("_") or "Resume"
-                if action == "pdf":
+                if action in ("pdf", "preview"):
                     body, kind, ext = resume_builder.make_pdf(data), "application/pdf", "pdf"
                 elif action == "docx":
                     body, ext = resume_builder.make_docx(data), "docx"
@@ -450,10 +543,13 @@ def register(app, get_job_or_404):
                         return redirect(url_for("me"))
                 else:
                     body = None
-                if action in ("pdf", "docx"):
+                    flash("Draft saved.", "success")
+                if body is not None:
                     response = current_app.response_class(body, mimetype=kind)
+                    where = "inline" if action == "preview" else "attachment"
                     response.headers["Content-Disposition"] = (
-                        f'attachment; filename="{stem}_Resume.{ext}"')
+                        f'{where}; filename="{stem}_Resume.{ext}"')
+                    response.headers["Cache-Control"] = "private, no-store"
                     return response
         else:
             row = db.execute("SELECT data_json FROM resume_drafts WHERE user_id = ?",
@@ -463,8 +559,10 @@ def register(app, get_job_or_404):
             data = resume_builder.DEMO  # shown only; saved when the user saves
         if data is None:
             data = {"name": g.user["name"], "email": g.user["email"]}
+        data = resume_builder.complete(data)
         return render_template("build_resume.html", d=data, errors=errors,
-                               rows=range(resume_builder.ROWS))
+                               rows=range(resume_builder.ROWS),
+                               designs=resume_builder.DESIGNS)
 
     @app.route("/me/resume", methods=["POST"])
     def my_resume():
@@ -558,7 +656,9 @@ def register(app, get_job_or_404):
             (g.user["id"], company_id)).fetchone() is not None
         asked = sorted({s for job, _, _ in jobs
                         for s in services.split_job_skills(job)[0]})
+        details, general = company_facts.for_page(row)
         return render_template("company.html", company=row, jobs=jobs,
+                               details=details, general=general,
                                asked=asked,
                                positions=sum(j["positions"] for j, _, _ in jobs),
                                interested=interested,
@@ -579,6 +679,32 @@ def register(app, get_job_or_404):
         db.commit()
         return redirect(url_for("company", company_id=company_id))
 
+    @app.route("/check/<int:job_id>")
+    def resume_check(job_id):
+        """The applicant's own match for a job.  Nothing is saved or sent."""
+        job = get_job_or_404(job_id)
+        db = get_db()
+        resume = db.execute("SELECT * FROM resumes WHERE id = ?",
+                            (g.user["resume_id"],)).fetchone()
+        if resume is None:
+            flash("Add your resume first.", "warning")
+            return redirect(url_for("me"))
+        if job["closed"]:
+            abort(404)
+        skill, meaning, overall, details = evaluate(
+            job, *services.split_job_skills(job), resume["raw_text"],
+            resume["candidate_name"], current_app.config["MATCHER"])
+        item = {"skill_score": skill, "semantic_score": meaning,
+                "overall_score": overall, "details": details}
+        return render_template(
+            "check.html", job=job, c=item, d=details,
+            why=breakdown(job, item), tips=resume_tips(job, item),
+            company=db.execute("SELECT * FROM companies WHERE id = ?",
+                               (job["company_id"],)).fetchone(),
+            applied=db.execute(
+                "SELECT 1 FROM applications WHERE user_id = ? AND job_id = ?",
+                (g.user["id"], job_id)).fetchone())
+
     @app.route("/apply/<int:job_id>", methods=["POST"])
     def apply(job_id):
         db = get_db()
@@ -591,6 +717,15 @@ def register(app, get_job_or_404):
         if resume is None:
             flash("Add your resume first.", "warning")
             return redirect(url_for("me"))
+        limit = current_app.config.get("APPLY_LIMIT", 10)
+        recent = db.execute(
+            "SELECT COUNT(*) FROM applications WHERE user_id = ? AND "
+            "created_at >= datetime('now', 'localtime', '-1 hour')",
+            (g.user["id"],)).fetchone()[0]
+        if recent >= limit:
+            flash(f"You can send {limit} applications in one hour. "
+                  "Please try again later.", "warning")
+            return redirect(url_for("company", company_id=job["company_id"]))
         db.execute("INSERT OR IGNORE INTO applications (user_id, job_id) "
                    "VALUES (?, ?)", (g.user["id"], job_id))
         services.score_resume(db, job, resume, current_app.config["MATCHER"])

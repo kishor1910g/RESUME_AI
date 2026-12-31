@@ -2,18 +2,27 @@
 {% block title %}Company profile{% endblock %}
 {% block content %}
 <h1>Company profile</h1>
-<p class="muted">Applicants see this on your company page, marked as shared by your company. Enter only facts you can stand behind.</p>
+<p class="muted">Applicants see this on your company page, marked as shared by your company. Enter only facts you can stand behind. Add the salary of a role on the Vacancies page.</p>
 {% if errors %}<div class="alert alert-danger" role="alert">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
 <form method="post" class="panel">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label class="form-label" for="description">About the company</label>
-  <textarea class="form-control mb-3" id="description" name="description" rows="3" maxlength="600" placeholder="What the company makes or does">{{ data.description }}</textarea>
+  <textarea class="form-control mb-3" id="description" name="description" rows="3" maxlength="600" placeholder="{{ known.description or 'What the company makes or does' }}">{{ data.description }}</textarea>
   <div class="row g-3 mb-3">
     <div class="col-md-6"><label class="form-label" for="founded">Founded (year)</label>
       <input class="form-control" id="founded" name="founded" maxlength="4" inputmode="numeric" value="{{ data.founded }}"></div>
     <div class="col-md-6"><label class="form-label" for="employees">Number of employees</label>
       <input class="form-control" id="employees" name="employees" maxlength="40" value="{{ data.employees }}"></div>
   </div>
+  <div class="row g-3 mb-3">
+    <div class="col-md-6"><label class="form-label" for="website">Website</label>
+      <input class="form-control" id="website" name="website" maxlength="120" value="{{ data.website }}" placeholder="www.example.com"></div>
+    <div class="col-md-6"><label class="form-label" for="locations">Main locations</label>
+      <input class="form-control" id="locations" name="locations" maxlength="300" value="{{ data.locations }}" placeholder="Chennai, Hosur"><div class="form-text">Separate with commas.</div></div>
+  </div>
+  <label class="form-label" for="hiring">How you hire</label>
+  <textarea class="form-control mb-1" id="hiring" name="hiring" rows="4" maxlength="800" placeholder="One step per line, such as: Online test">{{ data.hiring }}</textarea>
+  <div class="form-text mb-3">One step per line, in order.</div>
   <label class="form-label" for="growth">Company growth</label>
   <textarea class="form-control mb-1" id="growth" name="growth" rows="5" maxlength="1500" placeholder="One point per line, such as: Opened a second office in 2025">{{ data.growth }}</textarea>
   <div class="form-text mb-3">One point per line.</div>

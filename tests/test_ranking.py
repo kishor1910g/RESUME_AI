@@ -180,7 +180,7 @@ class PortalTests(AppTest):
         self.send(person, "/apply/1")
         self.post("/candidates/1", review_status="Shortlisted", notes="secret note")
         page = person.get("/me").data
-        self.assertIn(b"Shortlisted", page)
+        self.assertIn(b"Selected for interview", page)
         self.assertNotIn(b"secret note", page)
         self.give_resume(person, WEAK)
         self.assertEqual(self.rows("SELECT review_status, notes FROM evaluations"),
@@ -397,7 +397,7 @@ class SeededPortalTests(AppTest):
         self.refresh_token(client)
         for url in ("/me", "/companies", "/companies/1"):
             self.assertEqual(client.get(url).status_code, 200, url)
-        self.assertIn(b"Kishore_G.docx", client.get("/me").data)
+        self.assertIn(b"Kishore_G.pdf", client.get("/me").data)
         client.post("/apply/1", data={"csrf_token": "test-token"})
         self.assertEqual(self.rows("SELECT COUNT(*) FROM applications"), [(1,)])
         self.assertGreater(self.rows(
@@ -406,6 +406,40 @@ class SeededPortalTests(AppTest):
         self.assertIn(b"1 interested", client.get("/companies").data)
         client.post("/companies/1/interest", data={"csrf_token": "test-token"})
         self.assertEqual(self.rows("SELECT COUNT(*) FROM interests"), [(0,)])
+
+    def test_demo_recruiter_can_change_company(self):
+        from portal import DEMO_COMPANIES
+        client = self.app.test_client()
+        self.refresh_token(client)
+        page = client.get("/login?role=recruiter").data.decode()
+        for name in DEMO_COMPANIES:
+            self.assertIn(name, page)
+            company = self.rows(f"SELECT id FROM companies WHERE name = '{name}'")[0][0]
+            for role in ("recruiter", "company"):
+                self.refresh_token(client)
+                client.post(f"/demo-login/{role}", data={
+                    "csrf_token": "test-token", "company_id": str(company)})
+                self.assertEqual(self.rows(
+                    f"SELECT company_id FROM users WHERE email = 'demo.{role}@example.com'"),
+                    [(company,)])
+                self.assertEqual(client.get("/", follow_redirects=True).status_code, 200)
+            applied = self.rows(
+                f"""SELECT COUNT(DISTINCT a.job_id), COUNT(*) FROM applications a
+                    JOIN jobs j ON j.id = a.job_id WHERE j.company_id = {company}""")[0]
+            self.assertGreaterEqual(applied[0], 3)  # every vacancy has people
+            self.assertGreaterEqual(applied[1], 6)
+        # another company's job stays closed to the one chosen now
+        other = self.rows("SELECT id FROM jobs WHERE company_id = 1")[0][0]
+        self.refresh_token(client)
+        client.post("/demo-login/recruiter", data={
+            "csrf_token": "test-token", "company_id": str(company)})
+        self.assertIn(client.get(f"/jobs/{other}/results").status_code, (403, 404))
+        # a company outside the list is ignored
+        self.refresh_token(client)
+        client.post("/demo-login/recruiter", data={
+            "csrf_token": "test-token", "company_id": "60"})
+        self.assertEqual(self.rows("SELECT company_id FROM users WHERE "
+                                   "email = 'demo.recruiter@example.com'"), [(company,)])
 
     def test_company_details_and_logo_fallback(self):
         from company_info import ABOUT, slug

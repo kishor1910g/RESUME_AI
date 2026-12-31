@@ -1,40 +1,42 @@
-"""Build a neat one-column resume (PDF or Word) from a form.
+"""Build a neat resume (PDF or Word) from a form, in a chosen design.
 
-No photo, age, gender, religion or similar fields exist on purpose: the
-ranking never uses them, so a resume does not need them."""
-import io
+No age, gender, religion or similar fields exist on purpose: the ranking
+never uses them.  A photo is optional and has no effect on the ranking,
+which reads only the words of a resume."""
 import re
-from xml.sax.saxutils import escape
 
-import docx
-from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.enum.text import WD_TAB_ALIGNMENT
-from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
-from docx.shared import Pt, RGBColor
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import ParagraphStyle
-from reportlab.lib.units import mm
-from reportlab.platypus import (HRFlowable, KeepTogether, ListFlowable, ListItem,
-                                Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle)
+import resume_pdf
+import resume_photo
+import resume_word
 
 ROWS = 3  # education, experience and project entries on the form
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
 LIMITS = {"name": 80, "email": 120, "phone": 30, "city": 60, "summary": 500,
           "skills": 400, "achievements": 800, "certifications": 800,
-          "line": 150, "details": 500}
-ACCENT = "1F4E3D"
+          "line": 150, "details": 500, "headline": 80, "links": 200,
+          "languages": 150, "interests": 200, "references": 500}
+
+# key: (name shown, short description), in the order they are offered
+DESIGNS = {
+    "classic": ("Classic", "One column, black and white"),
+    "navy": ("Navy panel", "Dark side panel, round photo"),
+    "green": ("Green panel", "Light panel, education table"),
+    "teal": ("Teal bars", "Two columns with soft bars"),
+    "border": ("Border", "Thin frame, dates on the left"),
+    "mono": ("Timeline", "Two columns with a timeline"),
+}
 
 # Made-up details for showing the builder without typing everything.
 DEMO = {
     "name": "Kishore G", "email": "kishore.demo@example.com",
     "phone": "+91 90000 00000", "city": "Chennai",
+    "headline": "Robotics and AI Student", "links": "linkedin.com/in/example, github.com/example",
     "summary": "Robotics and AI student who enjoys building practical software "
                "and automation projects. Looking for an entry-level engineering role.",
     "skills": "Python, SQL, Git, HTML, CSS, JavaScript, Flask, Machine Learning, Communication",
     "education": [{"degree": "B.Tech Robotics and AI",
-                   "school": "Example Institute of Technology", "year": "2022 - 2026"}],
+                   "school": "Example Institute of Technology", "year": "2022 - 2026",
+                   "score": "CGPA 8.2"}],
     "experience": [{"role": "Software Intern", "org": "Example Works",
                     "period": "Jan 2025 - Jun 2025",
                     "details": "Built a small Flask tool that saved the team manual work\n"
@@ -46,6 +48,7 @@ DEMO = {
                   "details": "Simple chat built in Python with a web page"}],
     "achievements": "Won first place in a college hackathon\nLed the robotics club project team",
     "certifications": "Python for Everybody, Coursera\nSQL Basics, Example Academy",
+    "languages": "Tamil, English", "interests": "Robotics, Chess",
 }
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 
@@ -59,14 +62,16 @@ def lines(text):
     return [clean(line) for line in (text or "").splitlines() if clean(line)]
 
 
-def read_form(form):
-    """Return (data, errors) from the submitted form."""
+def read_form(form, photo=None, saved_photo=""):
+    """Return (data, errors) from the submitted form.  photo is a newly
+    chosen file; saved_photo is the one kept from last time."""
     errors = []
     data = {key: clean(form.get(key, "")) for key in
-            ("name", "email", "phone", "city", "summary", "skills")}
-    for key in ("achievements", "certifications"):
+            ("name", "headline", "email", "phone", "city", "links", "summary",
+             "skills", "languages", "interests")}
+    for key in ("achievements", "certifications", "references"):
         data[key] = "\n".join(lines(form.get(key, "")))
-    for group, fields in (("education", ("degree", "school", "year")),
+    for group, fields in (("education", ("degree", "school", "year", "score")),
                           ("experience", ("role", "org", "period", "details")),
                           ("projects", ("title", "details"))):
         data[group] = []
@@ -76,6 +81,15 @@ def read_form(form):
                    for f in fields}
             if any(row.values()):
                 data[group].append(row)
+    design = form.get("design", "")
+    data["design"] = design if design in DESIGNS else "classic"
+    data["declaration"] = bool(form.get("declaration"))
+    data["photo"] = saved_photo if form.get("keep_photo") else ""
+    if photo is not None and photo.filename:
+        fresh, problem = resume_photo.read(photo)
+        data["photo"] = fresh or data["photo"]
+        if problem:
+            errors.append(problem)
     for key, limit in LIMITS.items():
         if key in data and len(data[key]) > limit:
             errors.append(f"{key.capitalize()} is too long (at most {limit} characters).")
@@ -96,192 +110,63 @@ def read_form(form):
     return data, list(dict.fromkeys(errors))
 
 
-def sections(data):
-    """The resume as (heading, items) blocks shared by PDF and DOCX.
-    Item kinds: ('entry', left, right, below) a bold title with a date on the
-    right and an italic line below, ('text', t), ('bullet', t), ('title', t)."""
-    out = []
-    if data["summary"]:
-        out.append(("SUMMARY", [("text", data["summary"])]))
-    out.append(("SKILLS", [("text", data["skills"])]))
-    block = []
-    for e in data["education"]:
-        block.append(("entry", e["degree"] or e["school"], e["year"],
-                      e["school"] if e["degree"] else ""))
-    out.append(("EDUCATION", block))
-    block = []
-    for e in data["experience"]:
-        block.append(("entry", e["role"] or e["org"], e["period"],
-                      e["org"] if e["role"] else ""))
-        block += [("bullet", t) for t in e["details"].splitlines()]
-    if block:
-        out.append(("EXPERIENCE", block))
-    block = []
-    for p in data["projects"]:
-        block.append(("title", p["title"] or "Project"))
-        block += [("bullet", t) for t in p["details"].splitlines()]
-    if block:
-        out.append(("PROJECTS", block))
-    for key, title in (("achievements", "ACHIEVEMENTS"),
-                       ("certifications", "CERTIFICATIONS")):
-        if data[key]:
-            out.append((title, [("bullet", t) for t in data[key].splitlines()]))
+def words(text):
+    return [w for w in (part.strip() for part in text.split(",")) if w]
+
+
+def parts(data):
+    """The filled-in sections: {key: {title, kind, key, items or entries}}."""
+    out = {}
+
+    def add(key, title, kind, items):
+        if items:
+            name = "entries" if kind == "entries" else "items"
+            out[key] = {"key": key, "title": title, "kind": kind, name: items}
+
+    def entry(title, below="", date="", extra="", details=""):
+        if not title:
+            title, below = below, ""
+        return {"title": title or "Project", "below": below, "date": date,
+                "extra": extra, "points": details.splitlines()}
+
+    add("contact", "CONTACT", "contact",
+        [(k, data[k]) for k in ("phone", "email", "city") if data[k]]
+        + [("links", link) for link in words(data["links"])])
+    add("summary", "SUMMARY", "text", [data["summary"]] if data["summary"] else [])
+    add("skills", "SKILLS", "words", words(data["skills"]))
+    add("education", "EDUCATION", "entries", [
+        entry(e["degree"], e["school"], e["year"], e.get("score", ""))
+        for e in data["education"]])
+    add("experience", "EXPERIENCE", "entries", [
+        entry(e["role"], e["org"], e["period"], details=e["details"])
+        for e in data["experience"]])
+    add("projects", "PROJECTS", "entries", [
+        entry(p["title"], details=p["details"]) for p in data["projects"]])
+    for key in ("achievements", "certifications", "references"):
+        add(key, key.upper(), "list", data[key].splitlines())
+    add("languages", "LANGUAGES", "words", words(data["languages"]))
+    add("interests", "INTERESTS", "words", words(data["interests"]))
+    if data["declaration"]:
+        add("declaration", "DECLARATION", "text",
+            ["I declare that the information above is true to the best of my knowledge."])
     return out
 
 
-def contact(data):
-    return "   |   ".join(p for p in (data["email"], data["phone"], data["city"]) if p)
+def complete(data):
+    """Fill in anything a draft from an earlier version does not have."""
+    empty = dict.fromkeys(("name", "headline", "email", "phone", "city", "links",
+                           "summary", "skills", "languages", "interests", "achievements",
+                           "certifications", "references", "photo"), "")
+    empty.update(education=[], experience=[], projects=[], declaration=False,
+                 design="classic")
+    return {**empty, **data}
 
 
-def make_pdf(data):
-    buffer = io.BytesIO()
-    margin = 18 * mm
-    document = SimpleDocTemplate(
-        buffer, pagesize=A4, leftMargin=margin, rightMargin=margin,
-        topMargin=14 * mm, bottomMargin=14 * mm, title=data["name"] + " - Resume",
-        author=data["name"])
-    width = A4[0] - 2 * margin
-    ink = colors.HexColor("#" + ACCENT)
-    grey = colors.HexColor("#555555")
-    text = colors.HexColor("#222222")
-    name = ParagraphStyle("n", fontName="Helvetica-Bold", fontSize=24, leading=28,
-                          textColor=colors.white)
-    meta = ParagraphStyle("m", fontName="Helvetica", fontSize=9.5, leading=13,
-                          textColor=colors.HexColor("#D5E8DD"))
-    head = ParagraphStyle("h", fontName="Helvetica-Bold", fontSize=10.5, leading=13,
-                          textColor=ink, spaceBefore=11, spaceAfter=1)
-    title = ParagraphStyle("t", fontName="Helvetica-Bold", fontSize=10.5, leading=13.5,
-                           textColor=text)
-    right = ParagraphStyle("r", parent=title, fontName="Helvetica", fontSize=9.5,
-                           textColor=grey, alignment=2)
-    below = ParagraphStyle("b", fontName="Helvetica-Oblique", fontSize=10, leading=13,
-                           textColor=grey)
-    body = ParagraphStyle("s", fontName="Helvetica", fontSize=10, leading=14, textColor=text)
-    # Header band: a full-width dark green block drawn behind the name.
-    band_height = 34 * mm
-
-    def draw_band(canvas, doc):
-        canvas.saveState()
-        canvas.setFillColor(ink)
-        canvas.rect(0, A4[1] - band_height, A4[0], band_height, stroke=0, fill=1)
-        canvas.restoreState()
-
-    story = [Spacer(1, 2 * mm), Paragraph(escape(data["name"]), name),
-             Paragraph(escape(contact(data)), meta), Spacer(1, 12 * mm)]
-    for heading, items in sections(data):
-        group = [Paragraph(heading, head),
-                 HRFlowable(width="100%", thickness=0.8, color=ink, spaceAfter=4)]
-        bullets = []
-        first = True
-        for kind, *parts in items + [("end",)]:
-            if kind != "bullet" and bullets:
-                group.append(ListFlowable(bullets, bulletType="bullet", start="\u2022",
-                                          leftIndent=13, bulletFontSize=9,
-                                          bulletColor=ink))
-                bullets = []
-            if kind == "bullet":
-                bullets.append(ListItem(Paragraph(escape(parts[0]), body)))
-                continue
-            if kind == "entry":
-                row = Table([[Paragraph(escape(parts[0]), title),
-                              Paragraph(escape(parts[1]), right)]],
-                            colWidths=[(width - 12) * 0.72, (width - 12) * 0.28], hAlign="LEFT")
-                row.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0),
-                                         ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-                                         ("TOPPADDING", (0, 0), (-1, -1), 4 if not first else 0),
-                                         ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-                                         ("VALIGN", (0, 0), (-1, -1), "TOP")]))
-                group.append(row)
-                if parts[2]:
-                    group.append(Paragraph(escape(parts[2]), below))
-            elif kind == "title":
-                group.append(Spacer(1, 0 if first else 4))
-                group.append(Paragraph(escape(parts[0]), title))
-            elif kind == "text":
-                group.append(Paragraph(escape(parts[0]), body))
-            first = False
-        # keep a heading with its first lines so it never sits alone at a page end
-        story.append(KeepTogether(group[:3]))
-        story += group[3:]
-    document.build(story, onFirstPage=draw_band)
-    return buffer.getvalue()
-
-
-def _rule(paragraph, color=ACCENT):
-    """Thin line under a paragraph (Word has no plain 'rule' call)."""
-    border = OxmlElement("w:pBdr")
-    bottom = OxmlElement("w:bottom")
-    for key, value in (("val", "single"), ("sz", "6"), ("space", "1"), ("color", color)):
-        bottom.set(qn("w:" + key), value)
-    border.append(bottom)
-    paragraph._p.get_or_add_pPr().append(border)
-
-
-def _shade(paragraph, color=ACCENT):
-    shade = OxmlElement("w:shd")
-    for key, value in (("val", "clear"), ("color", "auto"), ("fill", color)):
-        shade.set(qn("w:" + key), value)
-    paragraph._p.get_or_add_pPr().append(shade)
+def make_pdf(data, subject=""):
+    data = complete(data)
+    return resume_pdf.make(data, parts(data), data["design"], subject)
 
 
 def make_docx(data):
-    document = docx.Document()
-    for section in document.sections:
-        section.left_margin = section.right_margin = Pt(51)
-        section.top_margin, section.bottom_margin = Pt(36), Pt(42)
-    width = document.sections[0].page_width - document.sections[0].left_margin \
-        - document.sections[0].right_margin
-    normal = document.styles["Normal"]
-    normal.font.name, normal.font.size = "Calibri", Pt(10.5)
-    ink = RGBColor.from_string(ACCENT)
-    grey = RGBColor(0x55, 0x55, 0x55)
-    # Header band: shaded paragraphs with white name and light contact line.
-    top = document.add_paragraph()
-    run = top.add_run(data["name"])
-    run.bold, run.font.size, run.font.color.rgb = True, Pt(24), RGBColor(255, 255, 255)
-    top.paragraph_format.space_after = Pt(0)
-    _shade(top)
-    info = document.add_paragraph()
-    run = info.add_run(contact(data))
-    run.font.size, run.font.color.rgb = Pt(10), RGBColor(0xD5, 0xE8, 0xDD)
-    info.paragraph_format.space_after = Pt(4)
-    _shade(info)
-    for heading, items in sections(data):
-        p = document.add_paragraph()
-        p.paragraph_format.space_before, p.paragraph_format.space_after = Pt(10), Pt(3)
-        p.paragraph_format.keep_with_next = True
-        r = p.add_run(heading)
-        r.bold, r.font.size, r.font.color.rgb = True, Pt(11), ink
-        _rule(p)
-        for kind, *parts in items:
-            if kind == "bullet":
-                q = document.add_paragraph(parts[0], style="List Bullet")
-            elif kind == "entry":
-                q = document.add_paragraph()
-                q.paragraph_format.tab_stops.add_tab_stop(width, WD_TAB_ALIGNMENT.RIGHT)
-                q.paragraph_format.space_before = Pt(3)
-                q.paragraph_format.keep_with_next = bool(parts[2])
-                r = q.add_run(parts[0])
-                r.bold = True
-                if parts[1]:
-                    r = q.add_run("\t" + parts[1])
-                    r.font.size, r.font.color.rgb = Pt(10), grey
-                if parts[2]:
-                    q.paragraph_format.space_after = Pt(0)
-                    q = document.add_paragraph()
-                    r = q.add_run(parts[2])
-                    r.italic, r.font.color.rgb = True, grey
-            elif kind == "title":
-                q = document.add_paragraph()
-                q.paragraph_format.space_before = Pt(3)
-                q.paragraph_format.keep_with_next = True
-                q.add_run(parts[0]).bold = True
-            else:
-                q = document.add_paragraph(parts[0])
-            q.paragraph_format.space_after = Pt(1)
-            q.alignment = WD_ALIGN_PARAGRAPH.LEFT
-    buffer = io.BytesIO()
-    document.core_properties.title = data["name"] + " - Resume"
-    document.core_properties.author = data["name"]
-    document.save(buffer)
-    return buffer.getvalue()
+    data = complete(data)
+    return resume_word.make(data, parts(data), data["design"])

@@ -110,11 +110,14 @@ def create_app(test_config=None):
             cursor = db.execute(
                 f"INSERT INTO jobs (company_id, {', '.join(JOB_FIELDS)}) "
                 f"VALUES (?, {', '.join('?' * len(JOB_FIELDS))})",
-                [company] + [sample_data.JOB[name] for name in JOB_FIELDS])
+                [company] + [sample_data.JOB.get(name, "") for name in JOB_FIELDS])
             db.commit()
             job = get_job_or_404(cursor.lastrowid)
         done = db.execute("SELECT 1 FROM evaluations WHERE job_id = ?",
                           (job["id"],)).fetchone()
+        if done:
+            services.refresh_samples(db, job, sample_data.files(),
+                                     app.config["UPLOAD_FOLDER"], app.config["MATCHER"])
         for name, content in ([] if done else sample_data.files()):
             services.process_upload(
                 db, job, FileStorage(io.BytesIO(content), filename=name),

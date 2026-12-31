@@ -1,0 +1,9 @@
+{% macro chat(lines, mine, other) -%}
+{% for m in lines %}
+<div class="bubble {{ 'me' if m.sender == mine else 'bot' }} mb-2 {{ 'ms-auto' if m.sender == mine }}" style="width: fit-content;">
+  <small class="d-block">{{ 'You' if m.sender == mine else other }} · {{ m.created_at[:16] }}</small>
+  {% if m.subject %}<strong class="d-block">{{ m.subject }}</strong>{% endif %}
+  <span class="preserve">{{ m.body }}</span>
+</div>
+{% endfor %}
+{%- endmacro %}

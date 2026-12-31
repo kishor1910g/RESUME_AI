@@ -158,6 +158,7 @@ if (picker && extra) {
 document.addEventListener("submit", function (event) {
   var form = event.target;
   if (event.defaultPrevented) return;
+  if ("repeat" in form.dataset) return;  // downloads leave the page open
   if (form.dataset.sent) { event.preventDefault(); return; }
   if (form.method === "post") form.dataset.sent = "1";
 });

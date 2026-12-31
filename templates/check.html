@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Resume check{% endblock %}
+{% from "_logo.html" import logo %}
+{% from "_gaps.html" import plan with context %}
+{% block content %}
+<p class="mb-1"><a href="{{ url_for('company', company_id=company.id) }}#role-{{ job.id }}">&larr; {{ company.name }}</a></p>
+<div class="d-flex gap-3 align-items-center mb-3">
+  {{ logo(company.name, true) }}
+  <div><h1 class="mb-1">Resume check</h1><p class="muted mb-0">{{ job.title }} at {{ company.name }}. Only you see this.</p></div>
+</div>
+<div class="panel mb-3 d-flex flex-wrap gap-4 align-items-center" data-overall="{{ c.overall_score }}">
+  {% for name, value in [('Your match', c.overall_score), ('Skills', c.skill_score), ('Meaning', c.semantic_score)] %}
+  <div class="text-center"><div class="donut" style="--size: 92px; background: conic-gradient(var(--green) 0 {{ value }}%, var(--track) {{ value }}% 100%)"><div><strong>{{ value|round|int }}</strong></div></div><div class="muted small mt-1">{{ name }}</div></div>
+  {% endfor %}
+  <div class="flex-grow-1">
+    <p class="mb-2"><span class="muted">Matched:</span> {% for f in d.required_found + d.preferred_found %}<span class="chip">{{ f.skill }}</span>{% else %}none{% endfor %}</p>
+    <p class="mb-0"><span class="muted">Missing:</span> {% for s in d.required_missing + d.preferred_missing %}<span class="chip chip-miss">{{ s }}</span>{% else %}nothing{% endfor %}</p>
+  </div>
+</div>
+<div class="panel mb-3">
+  {{ head('check', 'What would raise your match', 'Biggest gain first') }}
+  {% if tips %}
+  <ol class="mb-2">{% for gain, tip in tips %}<li class="mb-2">{{ tip }}{% if gain >= 1 %} <strong>up to {{ gain|round|int }} points</strong>{% endif %}</li>{% endfor %}</ol>
+  {% else %}<p>Your resume already covers what this job asks for.</p>{% endif %}
+  <p class="muted small mb-0">Add only what is true. The recruiter reads your resume and may ask about it.</p>
+</div>
+{% if d.required_missing %}
+<div class="panel mb-3">
+  {{ head('folder', 'Skills to learn', 'If you do not know them yet') }}
+  {% for s in d.required_missing %}{{ plan(s) }}{% endfor %}
+</div>
+{% endif %}
+<div class="d-flex flex-wrap gap-2">
+  {% if applied %}<span class="state-ok">Already applied</span>
+  {% else %}
+  <form method="post" action="{{ url_for('apply', job_id=job.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-accent">Apply with my resume</button>
+  </form>
+  {% endif %}
+  <a class="btn btn-line" href="{{ url_for('me') }}">Replace my resume</a>
+</div>
+<p class="muted small mt-3">The score compares your resume with this job. It does not decide whether you are hired.</p>
+{% endblock %}

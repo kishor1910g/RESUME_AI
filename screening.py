@@ -9,6 +9,7 @@ from flask import (abort, current_app, flash, jsonify, redirect,
 
 import pymupdf
 
+import inbox
 import services
 from ai_engine.achievements import label
 from ai_engine.explainable_ai import explain
@@ -18,7 +19,7 @@ from ai_engine.ranking_engine import GROUPS, group_for
 from ai_engine.resume_parser import scoring_text
 from ai_engine.semantic_matcher import BACKUP
 from database import get_db, log_activity
-from insights import agreement, breakdown, verdict
+from insights import agreement, breakdown, rank_reasons, verdict
 from reports.pdf_generator import ranking_report
 
 STATUSES = ("New", "Shortlisted", "On hold", "Not progressing")
@@ -148,6 +149,10 @@ def register(app, get_job_or_404):
         job = get_job_or_404(job_id)
         services.sync_pool(get_db(), job, current_app.config["MATCHER"])
         rows = ranked(job_id)
+        rank_reasons(job, rows)
+        replied = {r[0] for r in get_db().execute(
+            "SELECT evaluation_id FROM notes GROUP BY evaluation_id "
+            "HAVING MAX(CASE WHEN sender = 'applicant' THEN id END) = MAX(id)")}
         podium = ([r for r in rows if r["source"] != "pool"] or rows)[:3]
         backup_in_use = current_app.config["MATCHER"].method == BACKUP
         total = len(rows)
@@ -162,7 +167,7 @@ def register(app, get_job_or_404):
                     for k in (wanted or sorted(
                         {k for r in rows for k in r["details"]["achievements"]}))]
         shown_kinds = sorted({k for r in rows for k in r["details"]["achievements"]})
-        return render_template("results.html", podium=podium, backup_in_use=backup_in_use, job=job, rows=rows,
+        return render_template("results.html", replied=replied, podium=podium, backup_in_use=backup_in_use, job=job, rows=rows,
                                coverage=coverage, counts=counts,
                                achieved=achieved, shown_kinds=shown_kinds)
 
@@ -177,6 +182,8 @@ def register(app, get_job_or_404):
         flash(f"Re-scored {count} resumes.", "success")
         return redirect(url_for("results", job_id=job_id))
 
+    inbox.register(app, get_candidate)
+
     @app.route("/candidates/<int:evaluation_id>", methods=["GET", "POST"])
     def candidate(evaluation_id):
         job, item = get_candidate(evaluation_id)
@@ -188,8 +195,11 @@ def register(app, get_job_or_404):
             db.execute("UPDATE evaluations SET review_status = ?, notes = ? WHERE id = ?",
                        (status, request.form.get("notes", "").strip()[:2000],
                         evaluation_id))
+            note = ""
+            if status == "Shortlisted" and item["review_status"] != status:
+                note = inbox.send_selected(db, job, item)
             db.commit()
-            flash("Your review was saved.", "success")
+            flash("Your review was saved." + note, "success")
             return redirect(url_for("candidate", evaluation_id=evaluation_id))
         d = item["details"]
         why = breakdown(job, item)
@@ -211,7 +221,9 @@ def register(app, get_job_or_404):
             text = scoring_text(text, item["candidate_name"]
                                 or row["candidate_name"])
         return render_template(
-            "candidate.html", why=why, is_pdf=is_pdf, pages=pages, resume_text=text, job=job, c=item, d=d, statuses=STATUSES,
+            "candidate.html", limit=inbox.MAX_LENGTH,
+            can_message=inbox.reachable(get_db(), item) is not None,
+            lines=inbox.conversation(get_db(), evaluation_id), why=why, is_pdf=is_pdf, pages=pages, resume_text=text, job=job, c=item, d=d, statuses=STATUSES,
             reasons=explain(job, item["skill_score"], item["semantic_score"],
                             item["overall_score"], d),
             questions=questions(job, d))

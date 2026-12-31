@@ -22,6 +22,7 @@
       <input class="form-control mb-1 text-uppercase" id="company_code" name="company_code" maxlength="12" value="{{ request.form.company_code }}" placeholder="XXXX-XXXX" autocomplete="off" required>
       <p class="muted small">Your company account gives you this. <a href="{{ url_for('register', role='company') }}">Register a company</a></p>
       {% elif role == 'company' %}
+      <p class="small"><strong>Why companies register:</strong> Companies approve their own recruiters, so strangers cannot sign up as a recruiter and read applicants' resumes. The company also keeps its public page and vacancies up to date.</p>
       <label class="form-label" for="company_id">Company</label>
       <select class="form-select mb-3" id="company_id" name="company_id" required>
         <option value="">Choose</option>

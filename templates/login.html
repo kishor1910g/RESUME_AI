@@ -24,6 +24,7 @@
       {% for kind in ['applicant', 'recruiter', 'company'] %}<a href="{{ url_for('login', role=kind) }}" {{ 'aria-current=page' if role == kind }}>{{ kind|capitalize }}</a>{% endfor %}
     </nav>
     <p class="muted small">{{ {'applicant': 'For anyone looking for a job.', 'recruiter': 'For hiring staff of a company. A company code is needed to join.', 'company': 'For company officials only.'}[role] }}</p>
+    {% if role == 'company' %}<p class="small"><strong>Why companies sign in:</strong> Companies approve their own recruiters, so strangers cannot sign up as a recruiter and read applicants' resumes. The company also keeps its public page and vacancies up to date.</p>{% endif %}
     <form method="post" action="{{ url_for('login') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="role" value="{{ role }}">
@@ -38,6 +39,12 @@
     <div class="demo-box mt-3">
       <form method="post" action="{{ url_for('demo_login', role=role) }}" class="mb-2">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if demo.companies %}
+        <label class="form-label small" for="demo-company">Demo company</label>
+        <select class="form-select mb-2" id="demo-company" name="company_id">
+          {% for c in demo.companies %}<option value="{{ c.id }}">{{ c.name }} ({{ c.sector }})</option>{% endfor %}
+        </select>
+        {% endif %}
         <button class="btn btn-cover w-100">Demo {{ role }}</button>
       </form>
       <p class="small muted mb-0"><code>{{ demo.email }}</code> · <code>{{ demo.password }}</code>

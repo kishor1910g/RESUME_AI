@@ -79,6 +79,10 @@
 </div>
 {% endif %}
 
+<form method="post" id="select-form" data-confirm="Select this person? They get an interview message in their inbox.">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="back" value="results">
+</form>
 <form method="get" action="{{ url_for('compare', job_id=job.id) }}">
   {% set sent = rows|rejectattr('source', 'equalto', 'pool')|list %}
   {% set pool = rows|selectattr('source', 'equalto', 'pool')|list %}
@@ -101,12 +105,17 @@
       <div>
         <a class="fw-bold" href="{{ url_for('candidate', evaluation_id=r.id) }}">{{ r.name }}</a>
         {% if r.applied %}<span class="chip ms-2">Applied</span>{% endif %}
-        {% if r.review_status != 'New' %}<span class="chip chip-alt ms-2">{{ r.review_status }}</span>{% endif %}
+        {% if r.review_status != 'New' %}<span class="chip chip-alt ms-2">{{ r.review_status|status_name }}</span>{% endif %}
+        {% if r.id in replied %}<span class="chip chip-award ms-2">New reply</span>{% endif %}
         <div class="mt-1">
-          {% for f in d.required_found %}<span class="chip">{{ f.skill }}</span>{% endfor %}
-          {% for s in d.required_missing %}<span class="chip chip-miss">{{ s }} not found</span>{% endfor %}
+          <small class="muted">Matched:</small> {% for f in d.required_found + d.preferred_found %}<span class="chip">{{ f.skill }}</span>{% else %}<small class="muted">none</small>{% endfor %}
+          {% if d.required_missing %}<br><small class="muted">Missing:</small> {% for s in d.required_missing %}<span class="chip chip-miss">{{ s }}</span>{% endfor %}{% endif %}
+          {% if d.achievements %}<br><small class="muted">Achievements:</small>{% endif %}
           {% for k in d.achievements %}<span class="chip chip-award">{{ k|achievement }}</span>{% endfor %}
         </div>
+        <p class="small mb-2 mt-1"><strong>Why #{{ r.rank }}:</strong> {{ r.reason }}</p>
+        {% if r.review_status != 'Shortlisted' %}<button class="btn btn-sm btn-accent" form="select-form" formaction="{{ url_for('select_candidate', evaluation_id=r.id) }}">Select for interview</button>{% endif %}
+        <a class="btn btn-sm btn-line" href="{{ url_for('candidate', evaluation_id=r.id) }}#messages">Message</a>
       </div>
       <div class="score"><strong data-count-up="{{ r.overall_score }}">{{ r.overall_score }}%</strong>
         <div class="meter"><span style="width: {{ r.overall_score }}%"></span></div>

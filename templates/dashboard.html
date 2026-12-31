@@ -6,10 +6,12 @@
     <h1>Find the right people, faster</h1>
     <p class="muted mb-0">Three steps. The app sorts and explains; you decide.</p>
   </div>
+  {% if not demo_choices() or g.user.company_id == 1 %}
   <form method="post" action="{{ url_for('demo') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button class="btn btn-line">Try with sample data</button>
   </form>
+  {% endif %}
 </div>
 
 <div class="row g-3 mb-3">
