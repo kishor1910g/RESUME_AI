@@ -42,8 +42,8 @@
   <h3 class="role-head">Company growth</h3>
   <ul>{% for line in company.growth.splitlines() if line.strip() %}<li>{{ line }}</li>{% endfor %}</ul>
   {% endif %}
-  {% if company.founded or company.employees or company.description or company.growth or company.website or company.locations or company.hiring %}<p class="muted small">Shared by the company{{ ', except the ' ~ general|join(', ')|replace('description', 'summary')|replace('founded', 'founding year') ~ ', which RESUME_AI added from public facts' if general }}.</p>
-  {% elif general %}<p class="muted small">General public facts added by RESUME_AI, not sent by the company.</p>{% endif %}
+  {% if company.founded or company.employees or company.description or company.growth or company.website or company.locations or company.hiring %}<p class="muted small">Shared by the company{{ ', except the ' ~ general|join(', ')|replace('description', 'summary')|replace('founded', 'founding year') ~ ', which ' ~ site_name ~ ' added from public facts' if general }}.</p>
+  {% elif general %}<p class="muted small">General public facts added by {{ site_name }}, not sent by the company.</p>{% endif %}
   {% if asked %}<p class="small muted mb-1">Skills this company is asking for</p>
   <div>{% for s in asked %}<span class="chip">{{ s }}</span>{% endfor %}</div>{% endif %}
 </div>

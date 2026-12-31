@@ -3,7 +3,7 @@
 {% block content %}
 <section class="cover">
   <div class="cover-text">
-    <div class="site-logo" role="img" aria-label="RESUME_AI: resume screening and ranking">
+    <div class="site-logo" role="img" aria-label="{{ site_name }}: resume screening and ranking">
       <svg viewBox="0 0 64 64" aria-hidden="true">
         <path class="page" d="M10 4h26l12 12v44H10z"/>
         <path class="fold" d="M36 4v12h12"/>
@@ -12,7 +12,7 @@
         <rect class="bar" x="26" y="40" width="6" height="14"/>
         <rect class="bar" x="35" y="33" width="6" height="21"/>
       </svg>
-      <span>RESUME<b>_AI</b></span>
+      <span>{{ site_parts[0] }}<b>{{ site_parts[1] }}</b></span>
     </div>
     <figure class="scene">
       <canvas id="scene3d" role="img" aria-label="A 3D model of one resume connected to the skills a job may ask for"></canvas>
@@ -54,5 +54,5 @@
     {% endif %}
   </div>
 </section>
-<script defer src="{{ url_for('static', filename='js/scene3d.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/scene3d.js', v=style_version) }}"></script>
 {% endblock %}

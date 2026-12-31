@@ -9,6 +9,8 @@ import smtplib
 import ssl
 from email.message import EmailMessage
 
+from config import SITE_NAME
+
 
 def shortlist_text(name, job_title, company, applied=True):
     subject = f"Your resume was selected for an interview - {job_title}"
@@ -19,7 +21,7 @@ def shortlist_text(name, job_title, company, applied=True):
             f"{job_title} vacancy and selected you for an interview.\n\n"
             "The recruiter will send the date and time. "
             "You can reply on the Messages page.\n\n"
-            "Best wishes,\nRESUME_AI on behalf of " + company)
+            f"Best wishes,\n{SITE_NAME} on behalf of {company}")
     return subject, body
 
 

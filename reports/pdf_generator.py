@@ -3,6 +3,7 @@ import io
 from datetime import datetime
 from xml.sax.saxutils import escape
 
+from config import SITE_NAME
 from ai_engine.achievements import label
 from ai_engine.ranking_engine import GROUPS
 from reportlab.lib import colors
@@ -27,7 +28,7 @@ def ranking_report(job, rows, fairness):
         return Paragraph(escape(str(text)), style)
 
     story = [
-        p(f"RESUME_AI ranking report: {job['title']}", styles["Title"]),
+        p(f"{SITE_NAME} ranking report: {job['title']}", styles["Title"]),
         p(f"Created {datetime.now():%d %b %Y, %H:%M} - {len(rows)} candidates"),
         Spacer(1, 8), p(DISCLAIMER), Spacer(1, 10),
     ]
@@ -61,6 +62,6 @@ def ranking_report(job, rows, fairness):
     story += [p(x) for x in fairness["warnings"] + fairness["notes"]]
     story.append(p("Demographic fairness: not evaluable (no lawful audit data)."))
     buffer = io.BytesIO()
-    SimpleDocTemplate(buffer, pagesize=A4, title="RESUME_AI ranking report",
+    SimpleDocTemplate(buffer, pagesize=A4, title=f"{SITE_NAME} ranking report",
                       leftMargin=42, rightMargin=42).build(story)
     return buffer.getvalue()

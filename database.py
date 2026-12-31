@@ -4,6 +4,7 @@ import sqlite3
 from flask import current_app, g
 
 import companies
+from config import SITE_NAME
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -185,6 +186,10 @@ def init_db(path, seed_jobs=True):
         if seed_jobs:
             companies.add_examples(connection)
             companies.add_industries(connection)
+        # Messages sent before the website had its own name.
+        connection.execute("UPDATE messages SET body = replace(body, "
+                           "'RESUME_AI on behalf of', ? || ' on behalf of')",
+                           (SITE_NAME,))
         connection.commit()
     finally:
         connection.close()

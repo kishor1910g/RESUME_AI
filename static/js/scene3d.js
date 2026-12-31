@@ -5,7 +5,17 @@
   if (!canvas || !canvas.getContext) return;
   var ctx = canvas.getContext("2d");
   var calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var GREEN = "168,223,162";
+  // Colours for day and dark mode.  Read at every drawing, so the switch
+  // in the menu works at once.
+  var LOOKS = {
+    light: {line: "35,81,58", page: "#ffffff", edge: "#26292b", mark: "#23513a", title: "#26292b",
+            sub: "#9aa09b", text: "#c6c9c1", strong: "#7d847f", tag: "#ffffff", tagEdge: "#a9aca3",
+            word: "#26292b", round: 0.12, net: false},
+    dark: {line: "168,223,162", page: "rgba(238,248,238,.95)", edge: "", mark: "#74b87a", title: "#1d2b20",
+           sub: "#8fa393", text: "#9fb4a3", strong: "#2f4a35", tag: "#0e1a11", tagEdge: "rgb(168,223,162)",
+           word: "#e6f5e4", round: 0.5, net: true}
+  };
+  var look = LOOKS.light;
   var names = ["Python", "SQL", "Teamwork", "Flask", "Excel", "Patient care",
                "AutoCAD", "Git", "Tally", "Teaching", "Java", "Logistics",
                "React", "Lab testing"];
@@ -42,7 +52,7 @@
   }
 
   function line(a, b, alpha, thick) {
-    ctx.strokeStyle = "rgba(" + GREEN + "," + alpha + ")";
+    ctx.strokeStyle = "rgba(" + look.line + "," + alpha + ")";
     ctx.lineWidth = thick;
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
   }
@@ -50,7 +60,7 @@
   function sheet() {
     // A flat page standing in the middle, with lines of "text" on it.
     function at(u, v) { return project({x: u, y: v, z: 0}); }
-    function shape(corners, fill) {
+    function shape(corners, fill, edge) {
       ctx.fillStyle = fill;
       ctx.beginPath();
       corners.forEach(function (c, i) {
@@ -58,16 +68,17 @@
         if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y);
       });
       ctx.closePath(); ctx.fill();
+      if (edge) { ctx.strokeStyle = edge; ctx.lineWidth = 1.2; ctx.stroke(); }
     }
-    shape([[-.34, -.46], [.2, -.46], [.34, -.32], [.34, .46], [-.34, .46]], "rgba(238,248,238,.95)");
-    shape([[.2, -.46], [.34, -.32], [.2, -.32]], "#74b87a");
-    shape([[-.26, -.38], [-.12, -.38], [-.12, -.24], [-.26, -.24]], "#74b87a");
-    shape([[-.07, -.37], [.15, -.37], [.15, -.33], [-.07, -.33]], "#1d2b20");
-    shape([[-.07, -.29], [.09, -.29], [.09, -.26], [-.07, -.26]], "#8fa393");
+    shape([[-.34, -.46], [.2, -.46], [.34, -.32], [.34, .46], [-.34, .46]], look.page, look.edge);
+    shape([[.2, -.46], [.34, -.32], [.2, -.32]], look.mark);
+    shape([[-.26, -.38], [-.12, -.38], [-.12, -.24], [-.26, -.24]], look.mark);
+    shape([[-.07, -.37], [.15, -.37], [.15, -.33], [-.07, -.33]], look.title);
+    shape([[-.07, -.29], [.09, -.29], [.09, -.26], [-.07, -.26]], look.sub);
     [.44, .52, .36, .50, .30, .46, .40].forEach(function (length, i) {
       var top = -.14 + i * .077;
       shape([[-.26, top], [-.26 + length, top], [-.26 + length, top + .028], [-.26, top + .028]],
-            i % 3 ? "#9fb4a3" : "#2f4a35");
+            i % 3 ? look.text : look.strong);
     });
     // A scanning line moving down the page, as if it is being read.
     var y = -.44 + (calm ? .45 : (clock * .006) % .88);
@@ -75,16 +86,17 @@
   }
 
   function draw() {
+    look = LOOKS[document.documentElement.getAttribute("data-bs-theme")] || LOOKS.light;
     ctx.clearRect(0, 0, width, height);
-    links.forEach(function (pair) {
+    if (look.net) links.forEach(function (pair) {
       var a = project(pair[0]), b = project(pair[1]);
       line(a, b, 0.07 + 0.09 * Math.max(0, (a.z + b.z) / 2 + 0.6), 1);
     });
     var items = [{z: 0, draw: sheet}];
-    dots.forEach(function (dot) {
+    if (look.net) dots.forEach(function (dot) {
       var p = project(dot);
       items.push({z: p.z, draw: function () {
-        ctx.fillStyle = "rgba(" + GREEN + "," + (0.25 + 0.3 * Math.max(0, p.z + 0.6)) + ")";
+        ctx.fillStyle = "rgba(" + look.line + "," + (0.25 + 0.3 * Math.max(0, p.z + 0.6)) + ")";
         ctx.beginPath(); ctx.arc(p.x, p.y, 1.8 * p.s, 0, 7); ctx.fill();
       }});
     });
@@ -95,7 +107,7 @@
         line(centre, p, 0.12 + 0.25 * near, 1);
         if (!calm) {                       // a pulse travelling to the page
           var t = 1 - ((clock * 0.007 + i * 0.137) % 1);
-          ctx.fillStyle = "rgba(" + GREEN + ",.9)";
+          ctx.fillStyle = "rgba(" + look.line + ",.9)";
           ctx.beginPath();
           ctx.arc(centre.x + (p.x - centre.x) * t, centre.y + (p.y - centre.y) * t, 2, 0, 7);
           ctx.fill();
@@ -103,12 +115,12 @@
         ctx.font = "600 " + Math.round(12 * p.s) + "px 'Segoe UI', system-ui, sans-serif";
         var wide = ctx.measureText(names[i]).width + 18 * p.s, tall = 24 * p.s;
         ctx.globalAlpha = 0.35 + 0.65 * near;
-        ctx.fillStyle = "#0e1a11"; ctx.strokeStyle = "rgb(" + GREEN + ")"; ctx.lineWidth = 1;
+        ctx.fillStyle = look.tag; ctx.strokeStyle = look.tagEdge; ctx.lineWidth = 1;
         ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(p.x - wide / 2, p.y - tall / 2, wide, tall, tall / 2);
+        if (ctx.roundRect) ctx.roundRect(p.x - wide / 2, p.y - tall / 2, wide, tall, tall * look.round);
         else ctx.rect(p.x - wide / 2, p.y - tall / 2, wide, tall);
         ctx.fill(); ctx.stroke();
-        ctx.fillStyle = "#e6f5e4"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillStyle = look.word; ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillText(names[i], p.x, p.y);
         ctx.globalAlpha = 1;
       }});
@@ -148,6 +160,7 @@
     start();
   });
   window.addEventListener("resize", resize);
+  document.addEventListener("themechange", draw);
   document.addEventListener("visibilitychange", start);
   if (window.IntersectionObserver) {
     new IntersectionObserver(function (seen) {

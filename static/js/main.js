@@ -167,3 +167,24 @@ window.addEventListener("pageshow", function () {
     delete form.dataset.sent;
   });
 });
+
+// Day and dark mode.  The choice is remembered in this browser for a year.
+(function () {
+  var button = document.getElementById("theme-switch");
+  var style = document.getElementById("theme-style");
+  if (!button || !style) return;
+  button.addEventListener("click", function () {
+    var root = document.documentElement;
+    var next = root.getAttribute("data-bs-theme") === "dark" ? "light" : "dark";
+    document.cookie = "theme=" + next + "; path=/; max-age=31536000; samesite=lax";
+    var fresh = style.cloneNode();
+    fresh.href = style.dataset[next];
+    fresh.onload = function () {          // swap only when it is ready: no flash
+      root.setAttribute("data-bs-theme", next);
+      style.remove();
+      style = fresh;
+      document.dispatchEvent(new Event("themechange"));
+    };
+    style.after(fresh);
+  });
+})();

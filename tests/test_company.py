@@ -92,6 +92,26 @@ class CompanyTests(AppTest):
         self.assertNotEqual(first.config["SECRET_KEY"],
                             second.config["SECRET_KEY"])
 
+    def test_website_name(self):
+        from config import SITE_NAME
+        self.assertEqual(SITE_NAME, "ResumeIQ")
+        client = self.app.test_client()
+        page = client.get("/login").data
+        self.assertIn(b"| ResumeIQ</title>", page)
+        self.assertNotIn(b"RESUME_AI", page)
+
+    def test_day_and_dark_mode(self):
+        client = self.app.test_client()
+        page = client.get("/login").data
+        self.assertIn(b'data-bs-theme="light"', page)
+        self.assertRegex(page, rb'id="theme-style" href="[^"]*/style\.css')
+        client.set_cookie("theme", "dark")
+        page = client.get("/login").data
+        self.assertIn(b'data-bs-theme="dark"', page)
+        self.assertRegex(page, rb'id="theme-style" href="[^"]*/style-dark\.css')
+        client.set_cookie("theme", "other")  # anything else is day mode
+        self.assertIn(b'data-bs-theme="light"', client.get("/login").data)
+
     def test_demo_names(self):
         client = self.app.test_client()
         self.refresh_token(client)

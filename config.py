@@ -20,3 +20,7 @@ ACHIEVEMENT_WEIGHT = 0.15
 
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 
+# The name shown on the website, in two parts: the second is drawn in green.
+# The project, its folder and its GitHub page are still called RESUME_AI.
+SITE_NAME_PARTS = ("Resume", "IQ")
+SITE_NAME = "".join(SITE_NAME_PARTS)

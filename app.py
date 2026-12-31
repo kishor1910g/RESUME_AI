@@ -70,6 +70,15 @@ def create_app(test_config=None):
         return session["csrf_token"]
 
     app.jinja_env.globals["csrf_token"] = csrf_token
+    app.jinja_env.globals.update(
+        site_name=config.SITE_NAME, site_parts=config.SITE_NAME_PARTS,
+        # A changed look is loaded at once, without Ctrl + F5.
+        style_version=int(max(os.path.getmtime(
+            os.path.join(app.static_folder, folder, name))
+            for folder, name in (("css", "style.css"), ("css", "style-dark.css"),
+                                 ("js", "main.js"), ("js", "scene3d.js")))),
+        # Day mode unless this browser chose dark mode with the menu button.
+        theme=lambda: "dark" if request.cookies.get("theme") == "dark" else "light")
 
     @app.before_request
     def check_csrf():
